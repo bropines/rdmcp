@@ -1,4 +1,7 @@
-package rdpanel
+if d.Owner != "ivanov" {
+		t.Errorf("owner %q", d.Owner)
+	}
+	package rdpanel
 
 import (
 	"context"
@@ -24,7 +27,7 @@ func accessPanel(t *testing.T, scope string, mints *atomic.Int32, ttl time.Durat
 		}
 		items := []map[string]any{
 			{"id": 1, "rustdesk_id": "100", "alias": "kassa-1", "os": "Windows 11", "online": true,
-				"device_group": map[string]any{"id": 1, "name": "Тест"}, "cause": "rule", "rule": "agents-test",
+				"device_group": map[string]any{"id": 1, "name": "Тест"}, "cause": "rule", "rule": "agents-test", "owner": map[string]any{"id": 5, "username": "ivanov"},
 				"role": "agent-exec", "capabilities": map[string]bool{"terminal": true, "file_transfer": true},
 				"tags": []string{"kassa"}, "books": []map[string]any{{"id": 7, "name": "Офис", "personal": false}},
 				"password_available": true},
