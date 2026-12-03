@@ -1,0 +1,43 @@
+# rdmcp.yaml — пример. Положи в <user config dir>/rdmcp/rdmcp.yaml или укажи --config.
+# Секретов в этом файле нет: токены читаются из файла (token_file) или переменной (token_env).
+
+inventory:
+  # RD Panel: API-токен отдельного пользователя-агента (не админа), scope read.
+  rdpanel:
+    url: https://panel.example.com
+    token_file: ~/.rdmcp/panel.token
+  # RustDesk Server Pro: токен консоли с правами Device, Device Group, Address Book (чтение).
+  # rdpro:
+  #   url: https://rustdesk.example.com:21114
+  #   token_env: RDMCP_PRO_TOKEN
+  ttl: 1m
+
+# Профиль сервера RustDesk в конфиге rdcli (rdcli server import / add).
+rdcli:
+  server: ""        # "" — профиль по умолчанию
+
+policy:
+  # Больше скольких машин за раз действие (кроме чтения) требует одобрения человека.
+  max_targets_without_approval: 5
+  # Первое совпавшее правило решает. Нет совпадения — только чтение.
+  rules:
+    - targets: "group:Тест"
+      allow: [exec, write]
+    - targets: "group:Бухгалтерия"
+      allow: ["runbook:clean-temp", "runbook:restart-1c"]
+      approve: true
+    # - targets: "all"
+    #   allow: [read]
+
+limits:
+  parallel: 8
+  max_connections: 32
+  exec_timeout: 60s
+  max_exec_timeout: 10m
+  reply_budget: 20000
+
+audit:
+  path: audit.jsonl   # относительно папки конфига
+
+saved:
+  kassy: "tag:kassa os:windows"

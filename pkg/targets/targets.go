@@ -265,3 +265,16 @@ func (s *Snapshots) Get(id string) (*Snapshot, error) {
 	}
 	return snap, nil
 }
+
+// Matcher compiles a selector for policy rules. A device the selector
+// cannot evaluate (a bad fact comparison) does not match.
+func (r *Resolver) Matcher(s string) (func(d *inventory.Device) bool, error) {
+	e, err := selector.Parse(s, r.options())
+	if err != nil {
+		return nil, err
+	}
+	return func(d *inventory.Device) bool {
+		ok, err := e.Match(SelectorDevice(d))
+		return err == nil && ok
+	}, nil
+}

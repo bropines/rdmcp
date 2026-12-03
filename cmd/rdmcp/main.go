@@ -1,0 +1,221 @@
+// Command rdmcp is an MCP server that gives an AI agent a fleet of computers
+// reached through RustDesk.
+//
+//	rdmcp serve  [--config FILE]   run the MCP server on stdio
+//	rdmcp check  [--config FILE]   load the config, read the inventory, print a summary
+//	rdmcp version
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/bropines/rdmcp/pkg/audit"
+	"github.com/bropines/rdmcp/pkg/config"
+	"github.com/bropines/rdmcp/pkg/inventory"
+	"github.com/bropines/rdmcp/pkg/inventory/rdpanel"
+	"github.com/bropines/rdmcp/pkg/inventory/rdpro"
+	"github.com/bropines/rdmcp/pkg/jobs"
+	"github.com/bropines/rdmcp/pkg/policy"
+	"github.com/bropines/rdmcp/pkg/server"
+	"github.com/bropines/rdmcp/pkg/targets"
+)
+
+// Version is set at build time with -ldflags "-X main.Version=...".
+var Version = "dev"
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		usage(stderr)
+		return 2
+	}
+	cmd, rest := args[0], args[1:]
+	fs := flag.NewFlagSet("rdmcp "+cmd, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	cfgPath := fs.String("config", "", "config file (default $RDMCP_CONFIG or <user config dir>/rdmcp/rdmcp.yaml)")
+	switch cmd {
+	case "version", "--version", "-v":
+		fmt.Fprintln(stdout, "rdmcp", Version)
+		return 0
+	case "help", "--help", "-h":
+		usage(stdout)
+		return 0
+	case "serve", "check":
+	default:
+		fmt.Fprintf(stderr, "rdmcp: unknown command %q\n", cmd)
+		usage(stderr)
+		return 2
+	}
+	if err := fs.Parse(rest); err != nil {
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	// stdout carries the MCP protocol in serve: logs go to stderr only.
+	log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+	app, err := build(*cfgPath, log)
+	if err != nil {
+		fmt.Fprintln(stderr, "rdmcp:", err)
+		return 1
+	}
+	defer app.close()
+
+	switch cmd {
+	case "check":
+		return check(ctx, app, stdout, stderr)
+	default:
+		err = app.srv.MCP().Run(ctx, &mcp.StdioTransport{})
+		if err != nil && !errors.Is(err, context.Canceled) && ctx.Err() == nil {
+			fmt.Fprintln(stderr, "rdmcp:", err)
+			return 1
+		}
+		return 0
+	}
+}
+
+func usage(w io.Writer) {
+	fmt.Fprint(w, `rdmcp: an MCP server for a fleet of RustDesk computers
+
+usage:
+  rdmcp serve [--config FILE]   run the MCP server on stdio (for Claude Code, Claude Desktop, ...)
+  rdmcp check [--config FILE]   check the config and the inventory, print a summary
+  rdmcp version
+`)
+}
+
+type app struct {
+	cfg   *config.Config
+	srv   *server.Server
+	audit *audit.Log
+	jobs  *jobs.Manager
+}
+
+func (a *app) close() {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	a.jobs.Shutdown(ctx)
+	a.audit.Close()
+}
+
+func build(path string, log *slog.Logger) (*app, error) {
+	if path == "" {
+		var err error
+		if path, err = config.DefaultPath(); err != nil {
+			return nil, err
+		}
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		return nil, err
+	}
+
+	var providers []inventory.Provider
+	if s := cfg.Inventory.RDPanel; s != nil {
+		tok, err := cfg.Token(s)
+		if err != nil {
+			return nil, fmt.Errorf("inventory.rdpanel: %w", err)
+		}
+		p, err := rdpanel.New(s.URL, tok, nil)
+		if err != nil {
+			return nil, err
+		}
+		p.SkipBooks = s.SkipBooks
+		providers = append(providers, p)
+	}
+	if s := cfg.Inventory.RDPro; s != nil {
+		tok, err := cfg.Token(s)
+		if err != nil {
+			return nil, fmt.Errorf("inventory.rdpro: %w", err)
+		}
+		p, err := rdpro.New(s.URL, tok, nil)
+		if err != nil {
+			return nil, err
+		}
+		p.SkipBooks = s.SkipBooks
+		providers = append(providers, p)
+	}
+
+	res := &targets.Resolver{Saved: func(name string) (string, error) {
+		if s, ok := cfg.Saved[name]; ok {
+			return s, nil
+		}
+		return "", fmt.Errorf("no saved selector @%s in the config", name)
+	}}
+	pol := &policy.Policy{MaxTargetsWithoutApproval: cfg.Policy.MaxTargetsWithoutApproval}
+	for i, r := range cfg.Policy.Rules {
+		m, err := res.Matcher(r.Targets)
+		if err != nil {
+			return nil, fmt.Errorf("policy.rules[%d].targets: %w", i, err)
+		}
+		g, _ := policy.ParseGrants(r.Allow...)
+		pol.Rules = append(pol.Rules, policy.Rule{Selector: r.Targets, Match: policy.MatcherFunc(m),
+			Grants: g, AlwaysApprove: r.Approve})
+	}
+
+	al, err := audit.Open(cfg.AuditPath(), audit.Options{MaxBytes: cfg.Audit.MaxBytes, Keep: cfg.Audit.Keep})
+	if err != nil {
+		return nil, err
+	}
+	jm := &jobs.Manager{}
+	srv := &server.Server{
+		Version:     Version,
+		Inventory:   inventory.New(cfg.Inventory.TTL.D(time.Minute), providers...),
+		Resolver:    res,
+		Snapshots:   &targets.Snapshots{},
+		Policy:      pol,
+		Audit:       al,
+		Jobs:        jm,
+		Logger:      log,
+		ReplyBudget: cfg.Limits.ReplyBudget,
+	}
+	return &app{cfg: cfg, srv: srv, audit: al, jobs: jm}, nil
+}
+
+func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
+	v, err := a.srv.Inventory.Refresh(ctx)
+	if err != nil {
+		fmt.Fprintln(stderr, "rdmcp:", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "config: ok\naudit journal: %s\ninventory: %d devices, %d groups\n",
+		a.cfg.AuditPath(), len(v.Devices), len(v.Groups))
+	bySource := map[string]int{}
+	for _, d := range v.Devices {
+		for _, s := range d.Sources {
+			bySource[s]++
+		}
+	}
+	for s, n := range bySource {
+		fmt.Fprintf(stdout, "  %s: %d devices\n", s, n)
+	}
+	for _, e := range v.Errors {
+		fmt.Fprintf(stdout, "  WARNING %s: %s\n", e.Provider, e.Error)
+	}
+	var rules []string
+	for _, r := range a.srv.Policy.Rules {
+		rules = append(rules, fmt.Sprintf("%s → %v", r.Selector, r.Grants.List()))
+	}
+	if len(rules) == 0 {
+		rules = []string{"(no rules: read only everywhere)"}
+	}
+	fmt.Fprintf(stdout, "policy:\n  %s\n", strings.Join(rules, "\n  "))
+	if len(v.Errors) > 0 {
+		return 1
+	}
+	return 0
+}

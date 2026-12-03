@@ -238,6 +238,40 @@ func (p *Policy) Decide(req Request) (Decision, error) {
 	return d, nil
 }
 
+// Effective is what the agent may do on one device, both layers applied.
+type Effective struct {
+	Levels []Level `json:"levels"`
+	Rule   string  `json:"rule,omitempty"` // the local rule that matched
+	// Remote: the panel layer was consulted; RemoteDenied: it refuses the device.
+	Remote        bool `json:"panel_layer"`
+	RemoteDenied  bool `json:"panel_denies,omitempty"`
+	AlwaysApprove bool `json:"always_approve,omitempty"`
+}
+
+// EffectiveFor reports the levels both layers grant on d.
+func (p *Policy) EffectiveFor(d *inventory.Device) Effective {
+	local, rule := p.local(d)
+	e := Effective{Remote: p.Remote != nil}
+	if rule != nil {
+		e.Rule, e.AlwaysApprove = rule.Selector, rule.AlwaysApprove
+	}
+	var rg Grants
+	if p.Remote != nil {
+		var ok bool
+		rg, ok = p.Remote.Grants(d)
+		if !ok {
+			e.RemoteDenied = true
+			return e
+		}
+	}
+	for _, l := range Levels {
+		if local.Has(l) && (p.Remote == nil || rg.Has(l)) {
+			e.Levels = append(e.Levels, l)
+		}
+	}
+	return e
+}
+
 // local returns the grants of the first matching rule (read only if none).
 func (p *Policy) local(d *inventory.Device) (Grants, *Rule) {
 	for i := range p.Rules {

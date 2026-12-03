@@ -18,9 +18,26 @@ MCP-сервер, через который ИИ-агент управляет �
 | `pkg/inventory/rdpro` | Инвентарь из API RustDesk Server Pro по токену консоли |
 | `pkg/policy` | Уровни доступа read / runbook / exec / write / forward / dangerous. Проверка в два слоя (локальные правила и права аккаунта в панели), порог массовых действий, одобрения |
 | `pkg/audit` | Журнал действий: только дозапись, JSONL, редакция секретов, sha256 вместо вывода, ротация |
+| `pkg/targets` | Выбор машин селекторами rdcli (+ ключи `strategy:`, `owner:`, `fact:`), снимки целей с `targets_sha256` |
+| `pkg/report` | Сводка fan-out: итог по статусам, таблица, одинаковый вывод склеен в кластеры, бюджет на вывод |
+| `pkg/jobs` | Фоновые задачи: прогресс, отмена, аварийная остановка всех |
+| `pkg/config` | `rdmcp.yaml`; секреты в файле запрещены, только `token_file`/`token_env` |
+| `pkg/server` | MCP-инструменты: `fleet_summary`, `fleet_devices`, `device_get`, `targets_resolve`, `job_*` |
+| `cmd/rdmcp` | Бинарь: `rdmcp serve` (stdio), `rdmcp check` |
 
-Подключение к устройствам будет через `github.com/bropines/rdcli/pkg`. Этот API
-сейчас готовит сессия rdcli.
+Подключение к устройствам идёт через `github.com/bropines/rdcli/pkg` (пока
+через `replace ../rdcli`, пока rdcli не опубликован). Инструменты действий
+(`fleet_exec`, `fleet_push`/`fleet_pull`, `facts_collect`) появятся, когда rdcli
+вынесет общий раннер в `pkg/`.
+
+## Запуск
+
+Пример конфига: [docs/rdmcp.example.yaml](docs/rdmcp.example.yaml).
+
+```
+rdmcp check --config rdmcp.yaml
+claude mcp add rdmcp -- rdmcp serve --config /path/to/rdmcp.yaml
+```
 
 ## Разработка
 
@@ -28,4 +45,4 @@ MCP-сервер, через который ИИ-агент управляет �
 go vet ./... && go test ./...
 ```
 
-Используется только стандартная библиотека Go 1.27.
+Go 1.27. Зависимости: rdcli, MCP go-sdk, go.yaml.in/yaml/v3.

@@ -93,3 +93,20 @@ func TestInventoryCacheAndStale(t *testing.T) {
 		t.Fatalf("no providers: %v", err)
 	}
 }
+
+func TestCompareVersions(t *testing.T) {
+	for _, c := range []struct {
+		a, b  string
+		v, mi int
+	}{
+		{"1.4.10", "1.4.9", 1, 0}, {"1.3.9", "1.4.0", -1, -1}, {"", "1.0", -1, -1},
+		{"v1.4.3-beta", "1.4.3", 0, 0}, {"1.4", "1.4.0", 0, 0},
+	} {
+		if got := CompareVersions(c.a, c.b); got != c.v {
+			t.Errorf("CompareVersions(%q,%q)=%d want %d", c.a, c.b, got, c.v)
+		}
+		if got := CompareMinor(c.a, c.b); got != c.mi {
+			t.Errorf("CompareMinor(%q,%q)=%d want %d", c.a, c.b, got, c.mi)
+		}
+	}
+}

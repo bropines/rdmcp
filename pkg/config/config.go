@@ -1,0 +1,255 @@
+// Package config reads rdmcp.yaml: where the inventory comes from, the local
+// access policy, limits and the audit journal.
+//
+// Secrets never live in this file. API tokens are named by token_file or
+// token_env; a literal "token:" key is refused so that a config can be shared
+// or committed without leaking access.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/bropines/rdmcp/pkg/policy"
+)
+
+// Config is rdmcp.yaml.
+type Config struct {
+	Inventory Inventory `yaml:"inventory"`
+	RDCli     RDCli     `yaml:"rdcli"`
+	Policy    Policy    `yaml:"policy"`
+	Limits    Limits    `yaml:"limits"`
+	Audit     Audit     `yaml:"audit"`
+	// Saved are named selectors, used as @name.
+	Saved map[string]string `yaml:"saved"`
+
+	dir string // the file's directory, for relative paths
+}
+
+// Inventory lists the providers; at least one is required.
+type Inventory struct {
+	RDPanel *Source  `yaml:"rdpanel"`
+	RDPro   *Source  `yaml:"rdpro"`
+	TTL     Duration `yaml:"ttl"` // default 1m
+}
+
+// Source is one panel or Pro server.
+type Source struct {
+	URL       string `yaml:"url"`
+	TokenFile string `yaml:"token_file"`
+	TokenEnv  string `yaml:"token_env"`
+	SkipBooks bool   `yaml:"skip_address_books"`
+}
+
+// RDCli says how devices are reached: rdcli's config holds the server
+// profiles (rendezvous, relay, key) and remembered hashes.
+type RDCli struct {
+	Config string `yaml:"config"` // "": $RDCLI_CONFIG or rdcli's default path
+	Server string `yaml:"server"` // profile name; "": the default profile
+}
+
+// Policy is the local access layer.
+type Policy struct {
+	MaxTargetsWithoutApproval int    `yaml:"max_targets_without_approval"`
+	Rules                     []Rule `yaml:"rules"`
+}
+
+// Rule grants levels on the devices its selector matches; first match wins.
+type Rule struct {
+	Targets string   `yaml:"targets"`
+	Allow   []string `yaml:"allow"`
+	Approve bool     `yaml:"approve"` // always ask a human for non-read actions here
+}
+
+// Limits bound fan-outs.
+type Limits struct {
+	Parallel       int      `yaml:"parallel"`        // per job, default 8
+	MaxConnections int      `yaml:"max_connections"` // per process, default 32
+	ExecTimeout    Duration `yaml:"exec_timeout"`    // default 60s
+	MaxExecTimeout Duration `yaml:"max_exec_timeout"`
+	ConnectTimeout Duration `yaml:"connect_timeout"` // default 20s
+	MaxOutput      int      `yaml:"max_output"`      // bytes kept per device, default 256 KiB
+	ReplyBudget    int      `yaml:"reply_budget"`    // characters of output in one reply, default 20000
+}
+
+// Audit is the journal.
+type Audit struct {
+	Path     string `yaml:"path"`      // default <config dir>/audit.jsonl
+	MaxBytes int64  `yaml:"max_bytes"` // rotation size
+	Keep     int    `yaml:"keep"`
+}
+
+// Duration is a time.Duration written like "90s" or "10m".
+type Duration time.Duration
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
+	v, err := time.ParseDuration(n.Value)
+	if err != nil {
+		return fmt.Errorf("line %d: %v", n.Line, err)
+	}
+	*d = Duration(v)
+	return nil
+}
+
+// D returns the duration, or def when unset.
+func (d Duration) D(def time.Duration) time.Duration {
+	if d <= 0 {
+		return def
+	}
+	return time.Duration(d)
+}
+
+// DefaultPath is where rdmcp looks without --config: $RDMCP_CONFIG, else
+// <user config dir>/rdmcp/rdmcp.yaml.
+func DefaultPath() (string, error) {
+	if p := os.Getenv("RDMCP_CONFIG"); p != "" {
+		return p, nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "rdmcp", "rdmcp.yaml"), nil
+}
+
+// Load reads and validates a config file.
+func Load(path string) (*Config, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	c, err := Parse(b)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	c.dir = filepath.Dir(abs)
+	return c, nil
+}
+
+// Parse reads and validates config text; unknown keys are errors.
+func Parse(b []byte) (*Config, error) {
+	if err := refuseLiteralSecrets(b); err != nil {
+		return nil, err
+	}
+	var c Config
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(&c); err != nil {
+		return nil, err
+	}
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// refuseLiteralSecrets rejects token:/password: keys anywhere in the file.
+func refuseLiteralSecrets(b []byte) error {
+	var root yaml.Node
+	if err := yaml.Unmarshal(b, &root); err != nil {
+		return err
+	}
+	var walk func(n *yaml.Node) error
+	walk = func(n *yaml.Node) error {
+		if n.Kind == yaml.MappingNode {
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				k := strings.ToLower(n.Content[i].Value)
+				if k == "token" || k == "password" || k == "api_key" || k == "secret" {
+					return fmt.Errorf("line %d: %q holds a secret in the config; use token_file or token_env",
+						n.Content[i].Line, n.Content[i].Value)
+				}
+			}
+		}
+		for _, c := range n.Content {
+			if err := walk(c); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return walk(&root)
+}
+
+func (c *Config) validate() error {
+	if c.Inventory.RDPanel == nil && c.Inventory.RDPro == nil {
+		return errors.New("inventory: configure rdpanel or rdpro")
+	}
+	for name, s := range map[string]*Source{"rdpanel": c.Inventory.RDPanel, "rdpro": c.Inventory.RDPro} {
+		if s == nil {
+			continue
+		}
+		if s.URL == "" {
+			return fmt.Errorf("inventory.%s.url is required", name)
+		}
+		if (s.TokenFile == "") == (s.TokenEnv == "") {
+			return fmt.Errorf("inventory.%s: set exactly one of token_file and token_env", name)
+		}
+	}
+	for i, r := range c.Policy.Rules {
+		if strings.TrimSpace(r.Targets) == "" {
+			return fmt.Errorf("policy.rules[%d]: targets is required", i)
+		}
+		if _, err := policy.ParseGrants(r.Allow...); err != nil {
+			return fmt.Errorf("policy.rules[%d]: %v", i, err)
+		}
+	}
+	if c.Limits.MaxExecTimeout > 0 && c.Limits.ExecTimeout > c.Limits.MaxExecTimeout {
+		return errors.New("limits: exec_timeout is above max_exec_timeout")
+	}
+	return nil
+}
+
+// Token reads a source's API token from its file or environment variable.
+func (c *Config) Token(s *Source) (string, error) {
+	var tok string
+	switch {
+	case s.TokenEnv != "":
+		tok = os.Getenv(s.TokenEnv)
+		if tok == "" {
+			return "", fmt.Errorf("environment variable %s is empty", s.TokenEnv)
+		}
+	default:
+		b, err := os.ReadFile(c.Path(s.TokenFile))
+		if err != nil {
+			return "", fmt.Errorf("token file: %w", err)
+		}
+		tok = strings.TrimSpace(string(b))
+		if tok == "" {
+			return "", fmt.Errorf("token file %s is empty", s.TokenFile)
+		}
+	}
+	return tok, nil
+}
+
+// Path resolves p against the config's directory; "~/" means home.
+func (c *Config) Path(p string) string {
+	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+	if filepath.IsAbs(p) || c.dir == "" {
+		return p
+	}
+	return filepath.Join(c.dir, p)
+}
+
+// AuditPath is the journal file.
+func (c *Config) AuditPath() string {
+	if c.Audit.Path != "" {
+		return c.Path(c.Audit.Path)
+	}
+	return c.Path("audit.jsonl")
+}
