@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/bropines/rdmcp/pkg/inventory"
@@ -142,4 +143,19 @@ func (p *Provider) mintClientToken(ctx context.Context, ttl time.Duration) (Clie
 		return ClientToken{}, fmt.Errorf("the panel answered without a client token")
 	}
 	return t, nil
+}
+
+// Origin is the panel's address without the admin API path: the client API
+// (/api/ab/*, /api/login) lives there.
+func (p *Provider) Origin() string {
+	u := *p.base
+	u.Path = strings.TrimSuffix(u.Path, "/api/v1/admin")
+	u.RawQuery = ""
+	return u.String()
+}
+
+// ClientTokenString is ClientToken's bare token, for connect.TokenSource.
+func (p *Provider) ClientTokenString(ctx context.Context) (string, error) {
+	t, err := p.ClientToken(ctx)
+	return t.AccessToken, err
 }
