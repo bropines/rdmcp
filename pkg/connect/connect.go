@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/bropines/rdcli/pkg/config"
+	"github.com/bropines/rdcli/pkg/fleet"
 	"github.com/bropines/rdcli/pkg/rdclient"
 
 	"github.com/bropines/rdmcp/pkg/inventory"
@@ -35,6 +36,8 @@ type Connector struct {
 	Panel  TokenSource // nil: the profile's own login token is used
 	Client *rdclient.Client
 	Pool   *rdclient.Pool
+	// Limiter bounds the devices worked on at once across all jobs.
+	Limiter fleet.Limiter
 }
 
 // Options configures New.
@@ -43,6 +46,7 @@ type Options struct {
 	Idle           time.Duration // idle sessions are closed after this (default 5 min)
 	Logger         *slog.Logger
 	MyName         string // shown on the device (default "RdMCP")
+	MaxConnections int    // devices worked on at once in the process (default 32)
 }
 
 // New returns a connector over rdcli's config store.
@@ -62,8 +66,11 @@ func New(store *config.Store, server string, panel TokenSource, o Options) *Conn
 		// a device without a stored password reports approval_required.
 		NoApprovalWait: true,
 	}
+	if o.MaxConnections <= 0 {
+		o.MaxConnections = 32
+	}
 	return &Connector{Store: store, Server: server, Panel: panel, Client: c,
-		Pool: &rdclient.Pool{Client: c, Idle: o.Idle}}
+		Pool: &rdclient.Pool{Client: c, Idle: o.Idle}, Limiter: fleet.NewLimiter(o.MaxConnections)}
 }
 
 // ErrNoProfile: rdcli's config has no server profile to reach devices with.
