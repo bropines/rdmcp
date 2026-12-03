@@ -49,7 +49,9 @@ func fakePanel(t *testing.T) string {
 	return srv.URL
 }
 
-func connect(t *testing.T) (*mcp.ClientSession, string) {
+func dial(t *testing.T) (*mcp.ClientSession, string) { return dialWith(t, nil, nil) }
+
+func dialWith(t *testing.T, tweak func(*Server), copts *mcp.ClientOptions) (*mcp.ClientSession, string) {
 	t.Helper()
 	p, err := rdpanel.New(fakePanel(t), "rdp_test", nil)
 	if err != nil {
@@ -71,12 +73,15 @@ func connect(t *testing.T) (*mcp.ClientSession, string) {
 			Rules: []policy.Rule{{Selector: "group:Тест", Match: policy.MatcherFunc(m), Grants: g}}},
 		Audit: al, Jobs: &jobs.Manager{},
 	}
+	if tweak != nil {
+		tweak(s)
+	}
 	ct, st := mcp.NewInMemoryTransports()
 	ctx := context.Background()
 	if _, err := s.MCP().Connect(ctx, st, nil); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil)
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, copts).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +111,7 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any)
 }
 
 func TestReadTools(t *testing.T) {
-	cs, auditPath := connect(t)
+	cs, auditPath := dial(t)
 
 	tools, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
@@ -160,7 +165,7 @@ func TestReadTools(t *testing.T) {
 }
 
 func TestDeviceAmbiguousAndMissing(t *testing.T) {
-	cs, _ := connect(t)
+	cs, _ := dial(t)
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "device_get",
 		Arguments: map[string]any{"device": "nope"}})
 	if err != nil || !res.IsError {

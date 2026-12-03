@@ -18,10 +18,12 @@ import (
 	"strings"
 	"time"
 
+	rdconfig "github.com/bropines/rdcli/pkg/config"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/bropines/rdmcp/pkg/audit"
 	"github.com/bropines/rdmcp/pkg/config"
+	"github.com/bropines/rdmcp/pkg/connect"
 	"github.com/bropines/rdmcp/pkg/inventory"
 	"github.com/bropines/rdmcp/pkg/inventory/rdpanel"
 	"github.com/bropines/rdmcp/pkg/inventory/rdpro"
@@ -104,12 +106,16 @@ type app struct {
 	srv   *server.Server
 	audit *audit.Log
 	jobs  *jobs.Manager
+	conn  *connect.Connector
 }
 
 func (a *app) close() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	a.jobs.Shutdown(ctx)
+	if a.conn != nil {
+		a.conn.Close()
+	}
 	a.audit.Close()
 }
 
@@ -179,6 +185,21 @@ func build(path string, log *slog.Logger) (*app, error) {
 		return nil, err
 	}
 	jm := &jobs.Manager{}
+	rdPath := cfg.RDCli.Config
+	if rdPath != "" {
+		rdPath = cfg.Path(rdPath)
+	}
+	store, err := rdconfig.Open(rdPath) // "": $RDCLI_CONFIG or rdcli's default
+	if err != nil {
+		al.Close()
+		return nil, fmt.Errorf("rdcli config: %w", err)
+	}
+	var ts connect.TokenSource
+	if panel != nil && !panel.Admin {
+		ts = panel // the agent's account signs in; the panel's rules apply
+	}
+	conn := connect.New(store, cfg.RDCli.Server, ts, connect.Options{Logger: log,
+		ConnectTimeout: cfg.Limits.ConnectTimeout.D(0), MaxConnections: cfg.Limits.MaxConnections})
 	srv := &server.Server{
 		Version:     Version,
 		Inventory:   inventory.New(cfg.Inventory.TTL.D(time.Minute), providers...),
@@ -189,8 +210,11 @@ func build(path string, log *slog.Logger) (*app, error) {
 		Jobs:        jm,
 		Logger:      log,
 		ReplyBudget: cfg.Limits.ReplyBudget,
+		Exec:        conn,
+		Limits: server.Limits{ExecTimeout: cfg.Limits.ExecTimeout.D(0), MaxExecTimeout: cfg.Limits.MaxExecTimeout.D(0),
+			Parallel: cfg.Limits.Parallel, MaxOutput: cfg.Limits.MaxOutput},
 	}
-	return &app{panel: panel, cfg: cfg, srv: srv, audit: al, jobs: jm}, nil
+	return &app{panel: panel, cfg: cfg, srv: srv, audit: al, jobs: jm, conn: conn}, nil
 }
 
 func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
@@ -247,6 +271,20 @@ func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
 		if a.cfg.Inventory.RDPro != nil && !a.panel.Admin {
 			fmt.Fprintln(stdout, "  NOTE: RustDesk Pro devices carry no panel access; the panel layer denies actions on them")
 		}
+	}
+	prof := a.cfg.RDCli.Server
+	if prof == "" {
+		prof = "(default)"
+	}
+	if _, err := a.conn.Profile(ctx); err != nil {
+		fmt.Fprintf(stdout, "devices: WARNING cannot reach devices: %v\n", err)
+		warn++
+	} else {
+		via := "the profile's own login"
+		if a.conn.Panel != nil {
+			via = "a panel client token (minted ok)"
+		}
+		fmt.Fprintf(stdout, "devices: reached through rdcli server profile %s, signed in with %s\n", prof, via)
 	}
 	var rules []string
 	for _, r := range a.srv.Policy.Rules {

@@ -22,13 +22,24 @@ MCP-сервер, через который ИИ-агент управляет �
 | `pkg/report` | Сводка fan-out: итог по статусам, таблица, одинаковый вывод склеен в кластеры, бюджет на вывод |
 | `pkg/jobs` | Фоновые задачи: прогресс, отмена, аварийная остановка всех |
 | `pkg/config` | `rdmcp.yaml`; секреты в файле запрещены, только `token_file`/`token_env` |
-| `pkg/server` | MCP-инструменты: `fleet_summary`, `fleet_devices`, `device_get`, `targets_resolve`, `job_*` |
+| `pkg/connect` | Подключение через rdcli: цели из инвентаря, вход клиентским токеном панели, `Exec` на fleet.Run + Pool |
+| `pkg/server` | MCP-инструменты: `fleet_summary`, `fleet_devices`, `device_get`, `targets_resolve`, `job_*`, `fleet_exec` |
 | `cmd/rdmcp` | Бинарь: `rdmcp serve` (stdio), `rdmcp check` |
 
 Подключение к устройствам идёт через `github.com/bropines/rdcli/pkg` (пока
-через `replace ../rdcli`, пока rdcli не опубликован). Инструменты действий
-(`fleet_exec`, `fleet_push`/`fleet_pull`, `facts_collect`) появятся, когда rdcli
-вынесет общий раннер в `pkg/`.
+через `replace ../rdcli`, пока rdcli не опубликован). Сервер (rendezvous, relay,
+ключ) берётся из профиля rdcli (`rdcli server import`). С панелью агент входит
+клиентским токеном своей учётки, поэтому hbbs применяет к нему правила панели, а
+пароли устройств приходят из адресных книг, которые эта учётка видит.
+
+`fleet_exec` проходит две политики (локальную и панельную). Если нужно одобрение
+(целей больше лимита, правило с `approve`), сервер спрашивает человека через MCP
+elicitation: в протоколе 2026-07-28 это `InputRequests` и повторный вызов с
+ответом. Одобрение одноразовое, живёт 10 минут и годится только для тех же
+аргументов и того же набора машин. Агент сам ответить не может. Клиент без
+elicitation получает отказ, и в журнал пишется `approval_required`.
+
+Дальше: `facts_collect`, `fleet_push`/`fleet_pull`, оболочки и проброс портов.
 
 ## Запуск
 

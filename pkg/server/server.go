@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -34,7 +35,16 @@ type Server struct {
 	Logger    *slog.Logger
 	// ReplyBudget is the characters of device output in one reply.
 	ReplyBudget int
-	Now         func() time.Time
+	// Exec reaches devices; nil: action tools refuse.
+	Exec   Executor
+	Limits Limits
+	// Approver asks a human to approve an action and names who did; nil:
+	// MCP elicitation. It must never be answerable by the agent itself.
+	Approver func(ctx context.Context, message string) (approvedBy string, err error)
+
+	approvalMu sync.Mutex
+	approvals  map[string]pendingApproval // request state → pending
+	Now        func() time.Time
 }
 
 const instructions = `RdMCP gives you a fleet of office computers reached through RustDesk.
@@ -78,6 +88,10 @@ func (s *Server) MCP() *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{Name: "job_cancel", Annotations: &mcp.ToolAnnotations{Title: "Cancel a job",
 		IdempotentHint: true}, Description: "Stop a running job; devices not started yet are skipped."},
 		s.toolJobCancel)
+	mcp.AddTool(srv, &mcp.Tool{Name: "fleet_exec", Annotations: &mcp.ToolAnnotations{Title: "Run a command",
+		DestructiveHint: ptr(true), OpenWorldHint: ptr(true)},
+		Description: "Run a shell command on one device or on a snapshot's devices (PowerShell on Windows, sh on Linux and macOS; Android and iOS have no terminal). Give windows/posix for per-OS commands. Needs the exec level; many devices or a policy rule ask a human to approve first. Returns aggregated results, or a job_id if still running."},
+		s.toolExec)
 	return srv
 }
 
@@ -103,6 +117,9 @@ func (s *Server) journal(ctx context.Context, req *mcp.CallToolRequest, r audit.
 		if json.Unmarshal(req.Params.Arguments, &m) == nil {
 			r.Args = m
 		}
+	}
+	if r.Actor == "" {
+		r.Actor = actor(req)
 	}
 	if r.Decision == "" {
 		r.Decision = audit.Allow

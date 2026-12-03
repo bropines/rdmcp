@@ -33,7 +33,7 @@ func setup(t *testing.T, o testpeer.Options) (*testpeer.Server, *config.Store) {
 type fakePanel struct{ tok, origin string }
 
 func (f fakePanel) ClientTokenString(context.Context) (string, error) { return f.tok, nil }
-func (f fakePanel) Origin() string                                     { return f.origin }
+func (f fakePanel) Origin() string                                    { return f.origin }
 
 func TestProfile(t *testing.T) {
 	_, st := setup(t, testpeer.Options{})
