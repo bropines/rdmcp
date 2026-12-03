@@ -99,6 +99,7 @@ usage:
 }
 
 type app struct {
+	panel *rdpanel.Provider
 	cfg   *config.Config
 	srv   *server.Server
 	audit *audit.Log
@@ -125,6 +126,7 @@ func build(path string, log *slog.Logger) (*app, error) {
 	}
 
 	var providers []inventory.Provider
+	var panel *rdpanel.Provider
 	if s := cfg.Inventory.RDPanel; s != nil {
 		tok, err := cfg.Token(s)
 		if err != nil {
@@ -134,7 +136,8 @@ func build(path string, log *slog.Logger) (*app, error) {
 		if err != nil {
 			return nil, err
 		}
-		p.SkipBooks = s.SkipBooks
+		p.SkipBooks, p.Admin = s.SkipBooks, s.Admin
+		panel = p
 		providers = append(providers, p)
 	}
 	if s := cfg.Inventory.RDPro; s != nil {
@@ -157,6 +160,10 @@ func build(path string, log *slog.Logger) (*app, error) {
 		return "", fmt.Errorf("no saved selector @%s in the config", name)
 	}}
 	pol := &policy.Policy{MaxTargetsWithoutApproval: cfg.Policy.MaxTargetsWithoutApproval}
+	if panel != nil && !panel.Admin {
+		// The panel reports what its rules let the agent do: the second layer.
+		pol.Remote = policy.PanelLayer{}
+	}
 	for i, r := range cfg.Policy.Rules {
 		m, err := res.Matcher(r.Targets)
 		if err != nil {
@@ -183,7 +190,7 @@ func build(path string, log *slog.Logger) (*app, error) {
 		Logger:      log,
 		ReplyBudget: cfg.Limits.ReplyBudget,
 	}
-	return &app{cfg: cfg, srv: srv, audit: al, jobs: jm}, nil
+	return &app{panel: panel, cfg: cfg, srv: srv, audit: al, jobs: jm}, nil
 }
 
 func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
@@ -206,6 +213,41 @@ func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
 	for _, e := range v.Errors {
 		fmt.Fprintf(stdout, "  WARNING %s: %s\n", e.Provider, e.Error)
 	}
+	warn := 0
+	if a.panel != nil {
+		me, err := a.panel.Me(ctx)
+		switch {
+		case err != nil:
+			fmt.Fprintf(stdout, "panel account: WARNING %v\n", err)
+			warn++
+		default:
+			mode := "access (panel rules apply: second policy layer on)"
+			if a.panel.Admin {
+				mode = "admin (panel rules do NOT apply to admins: second policy layer off)"
+			}
+			fmt.Fprintf(stdout, "panel account: %s, role %s, token scope %s, mode %s\n", me.Username, me.Role, me.Scope, mode)
+			if me.Role == "admin" && !a.panel.Admin {
+				fmt.Fprintln(stdout, "  WARNING: the agent is a panel admin; connection rules never restrict admins. Use a separate non-admin user.")
+				warn++
+			}
+			if me.Scope != "connect" && me.Scope != "write" {
+				fmt.Fprintln(stdout, "  WARNING: the token cannot mint client tokens (scope connect needed to reach devices)")
+				warn++
+			}
+		}
+		causes := map[string]int{}
+		for _, d := range v.Devices {
+			if d.Access != nil {
+				causes[d.Access.Cause]++
+			}
+		}
+		if len(causes) > 0 {
+			fmt.Fprintf(stdout, "  access causes: %v\n", causes)
+		}
+		if a.cfg.Inventory.RDPro != nil && !a.panel.Admin {
+			fmt.Fprintln(stdout, "  NOTE: RustDesk Pro devices carry no panel access; the panel layer denies actions on them")
+		}
+	}
 	var rules []string
 	for _, r := range a.srv.Policy.Rules {
 		rules = append(rules, fmt.Sprintf("%s → %v", r.Selector, r.Grants.List()))
@@ -214,7 +256,7 @@ func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
 		rules = []string{"(no rules: read only everywhere)"}
 	}
 	fmt.Fprintf(stdout, "policy:\n  %s\n", strings.Join(rules, "\n  "))
-	if len(v.Errors) > 0 {
+	if len(v.Errors) > 0 || warn > 0 {
 		return 1
 	}
 	return 0

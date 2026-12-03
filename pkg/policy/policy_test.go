@@ -137,3 +137,28 @@ func TestRemoteLayer(t *testing.T) {
 		}
 	}
 }
+
+func TestPanelLayer(t *testing.T) {
+	p := &Policy{
+		Rules: []Rule{{Selector: "*", Match: MatcherFunc(func(*inventory.Device) bool { return true }),
+			Grants: mustGrants(t, "all")}},
+		Remote: PanelLayer{},
+	}
+	term := inventory.Device{ID: "1", Access: &inventory.Access{Capabilities: map[string]bool{"terminal": true}}}
+	files := inventory.Device{ID: "2", Access: &inventory.Access{Capabilities: map[string]bool{"file_transfer": true}}}
+	unknown := inventory.Device{ID: "3"}
+	d, _ := p.Decide(Request{Level: Exec, Devices: []inventory.Device{term, files, unknown}})
+	if len(d.Allowed) != 1 || d.Allowed[0] != "1" || len(d.Denied) != 2 {
+		t.Fatalf("exec: %+v", d)
+	}
+	d, _ = p.Decide(Request{Level: Write, Devices: []inventory.Device{term, files}})
+	if len(d.Allowed) != 1 || d.Allowed[0] != "2" {
+		t.Fatalf("write: %+v", d)
+	}
+	if e := p.EffectiveFor(&term); len(e.Levels) != 3 || !e.Remote { // read, runbook, exec
+		t.Fatalf("effective %+v", e)
+	}
+	if e := p.EffectiveFor(&unknown); !e.RemoteDenied || len(e.Levels) != 0 {
+		t.Fatalf("unknown effective %+v", e)
+	}
+}

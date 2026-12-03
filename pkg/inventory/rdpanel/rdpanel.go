@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bropines/rdmcp/pkg/inventory"
@@ -36,8 +37,16 @@ type Provider struct {
 	base   *url.URL // panel origin + /api/v1/admin
 	token  string
 	client *http.Client
-	// SkipBooks turns off address book reads (tags, aliases).
+	// SkipBooks turns off address book reads (tags, aliases) in admin mode.
 	SkipBooks bool
+	// Admin reads the admin inventory (/devices, /device-groups, books):
+	// the token's user must be a panel admin, and the panel's connection
+	// rules do not apply to admins. The default reads /auth/me/access, which
+	// any user can, and reports what the rules let the agent do.
+	Admin bool
+
+	tokMu    sync.Mutex
+	clientTk *ClientToken
 }
 
 // New returns a provider for the panel at baseURL (its origin, e.g.
@@ -87,6 +96,9 @@ func (p *Provider) Me(ctx context.Context) (*Me, error) {
 
 // Fetch implements inventory.Provider.
 func (p *Provider) Fetch(ctx context.Context) (*inventory.Snapshot, error) {
+	if !p.Admin {
+		return p.fetchAccess(ctx)
+	}
 	devs, err := listAll[deviceDTO](ctx, p, "/devices", nil)
 	if err != nil {
 		return nil, fmt.Errorf("devices: %w", err)

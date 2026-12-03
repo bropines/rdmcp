@@ -93,6 +93,7 @@ func TestFetch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		p.Admin = true
 		inv := inventory.New(time.Minute, p)
 		v, err := inv.View(context.Background())
 		if err != nil {
@@ -133,6 +134,7 @@ func TestMe(t *testing.T) {
 func TestBadToken(t *testing.T) {
 	srv := fakePanel(t, true)
 	p, _ := New(srv.URL, "rdp_wrong", nil)
+	p.Admin = true
 	_, err := p.Fetch(context.Background())
 	if !isStatus(err, http.StatusUnauthorized) {
 		t.Fatalf("err %v, want 401", err)

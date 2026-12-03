@@ -2,10 +2,12 @@
 # Секретов в этом файле нет: токены читаются из файла (token_file) или переменной (token_env).
 
 inventory:
-  # RD Panel: API-токен отдельного пользователя-агента (не админа), scope read.
+  # RD Panel: API-токен отдельного пользователя-агента (НЕ админа), scope connect.
+  # Инвентарь и права агента берутся из /auth/me/access; правила панели — второй слой политики.
   rdpanel:
     url: https://panel.example.com
     token_file: ~/.rdmcp/panel.token
+    # admin: true   # читать админский инвентарь; правила панели на админа не действуют
   # RustDesk Server Pro: токен консоли с правами Device, Device Group, Address Book (чтение).
   # rdpro:
   #   url: https://rustdesk.example.com:21114

@@ -55,6 +55,7 @@ func connect(t *testing.T) (*mcp.ClientSession, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	p.Admin = true
 	res := &targets.Resolver{}
 	m, _ := res.Matcher("group:Тест")
 	g, _ := policy.ParseGrants("exec")

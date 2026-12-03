@@ -49,7 +49,21 @@ type Device struct {
 	// password or hash for this device. The secret itself never reaches here.
 	HasPassword bool `json:"has_password,omitempty"`
 
+	// Access is what the agent's panel account may do on the device, when
+	// the panel reports it (rdpanel /auth/me/access). nil: not reported.
+	Access *Access `json:"panel_access,omitempty"`
+
 	Sources []string `json:"sources"` // providers that reported the device
+}
+
+// Access is the panel's decision for the agent's account on one device.
+type Access struct {
+	Cause string `json:"cause"` // admin, owner, rule, no_rules
+	Rule  string `json:"rule,omitempty"`
+	Role  string `json:"role,omitempty"`
+	// Capabilities of the control role: keyboard_mouse, clipboard,
+	// file_transfer, audio, tcp_tunneling, terminal, restart.
+	Capabilities map[string]bool `json:"capabilities"`
 }
 
 // Presence is what the inventory knows about a device being reachable.

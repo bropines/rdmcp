@@ -46,6 +46,10 @@ type Source struct {
 	TokenFile string `yaml:"token_file"`
 	TokenEnv  string `yaml:"token_env"`
 	SkipBooks bool   `yaml:"skip_address_books"`
+	// Admin (rdpanel only) reads the admin inventory instead of
+	// /auth/me/access. The panel's connection rules do not apply to admins,
+	// so the panel layer of the policy is off in this mode.
+	Admin bool `yaml:"admin"`
 }
 
 // RDCli says how devices are reached: rdcli's config holds the server

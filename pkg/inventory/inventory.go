@@ -101,6 +101,9 @@ func mergeInto(dst, src *Device) {
 	if !dst.Presence.Known && src.Presence.Known {
 		dst.Presence = src.Presence
 	}
+	if dst.Access == nil {
+		dst.Access = src.Access
+	}
 }
 
 // Inventory caches the merged view of several providers.
