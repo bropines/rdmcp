@@ -1,7 +1,4 @@
-if d.Owner != "ivanov" {
-		t.Errorf("owner %q", d.Owner)
-	}
-	package rdpanel
+package rdpanel
 
 import (
 	"context"
@@ -79,6 +76,9 @@ func TestFetchAccess(t *testing.T) {
 	d := snap.Devices[0]
 	if d.Access == nil || d.Access.Role != "agent-exec" || d.Access.Rule != "agents-test" || !d.Access.Capabilities["terminal"] {
 		t.Errorf("access %+v", d.Access)
+	}
+	if d.Owner != "ivanov" {
+		t.Errorf("owner %q", d.Owner)
 	}
 	if !d.HasPassword || d.Books[0] != "Офис" || d.Tags[0] != "kassa" || !d.Presence.Online || d.OSFamily != inventory.OSWindows {
 		t.Errorf("device %+v", d)
