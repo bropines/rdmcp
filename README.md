@@ -53,6 +53,7 @@ elicitation получает отказ, и в журнал пишется `appr
 ## Запуск
 
 Пример конфига: [docs/rdmcp.example.yaml](docs/rdmcp.example.yaml).
+Пошагово для первого запуска: [docs/03-live-run.md](docs/03-live-run.md).
 
 ```
 rdmcp check --config rdmcp.yaml
