@@ -57,6 +57,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return tokenCmd(rest, stdout, stderr)
 	case "init":
 		return initCmd(rest, stdout, stderr)
+	case "service":
+		return serviceCmd(rest, stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "rdmcp", Version)
 		return 0
@@ -108,6 +110,7 @@ usage:
   rdmcp serve [--config FILE]   run the MCP server on stdio (for Claude Code, Claude Desktop, ...)
   rdmcp serve --http ADDR       run it over HTTP at ADDR/mcp, for clients on other machines
   rdmcp token add|remove NAME   make or revoke a token for the HTTP mode
+  rdmcp service install --http ADDR | uninstall | status   Windows service (opt-in)
   rdmcp check [--config FILE]   check the config and the inventory, print a summary
   rdmcp version
 `)

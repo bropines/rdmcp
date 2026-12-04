@@ -1,0 +1,24 @@
+# systemd unit for rdmcp in HTTP mode. Install:
+#   sudo cp rdmcp /usr/local/bin/ && sudo useradd -r -m -d /var/lib/rdmcp rdmcp
+#   sudo -u rdmcp rdmcp init --panel https://panel.example ...   (config in ~rdmcp/.config/rdmcp)
+#   sudo -u rdmcp rdmcp token add NAME
+#   sudo cp rdmcp.service /etc/systemd/system/ && sudo systemctl enable --now rdmcp
+# Remove: sudo systemctl disable --now rdmcp && sudo rm /etc/systemd/system/rdmcp.service
+[Unit]
+Description=RdMCP: MCP server for a RustDesk fleet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=rdmcp
+ExecStart=/usr/local/bin/rdmcp serve --http 127.0.0.1:8765
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/rdmcp
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

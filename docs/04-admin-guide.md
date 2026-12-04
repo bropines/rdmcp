@@ -21,6 +21,17 @@ RdMCP — MCP-сервер. Через него AI-агент (Claude Code, Clau
      `rdmcp token add иван`; у клиента
      `claude mcp add --transport http rdmcp https://хост/mcp --header "Authorization: Bearer rdmcp_…"`.
 
+## Сборка и служба
+
+- `scripts/build.sh [версия]` локально (без CI) собирает `dist/<версия>/rdmcp-<os>-<arch>` для
+  Windows, Linux и macOS (amd64, arm64) и `SHA256SUMS`.
+- Служба Windows ставится только по явной команде из консоли администратора:
+  `rdmcp service install --http 127.0.0.1:8765 [--config ФАЙЛ]`. Служба работает от LocalSystem,
+  пути к конфигам rdmcp и rdcli фиксируются при установке, перезапускается при сбое, лог пишется
+  в `rdmcp-service.log` рядом с конфигом. Удаление: `rdmcp service uninstall` (конфиг, журнал и
+  токены остаются). `rdmcp service status` работает без прав администратора.
+- Linux: unit для systemd в [rdmcp.service](rdmcp.service).
+
 ## Что умеет агент
 
 | Инструмент | Уровень | Что делает |
