@@ -7,8 +7,6 @@
 package facts
 
 import (
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"os"
@@ -17,7 +15,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf16"
 
 	"github.com/bropines/rdmcp/pkg/inventory"
 )
@@ -27,14 +24,15 @@ const (
 	end   = "RDMCP-FACTS-END"
 )
 
-// windowsProbe runs in PowerShell. It is sent as -EncodedCommand, so it
-// works from cmd and PowerShell alike and the console's echo of the typed
-// line holds no marker.
+// windowsProbe runs in PowerShell: rdcli's Pool.Run passes it to a
+// persistent PowerShell and returns its own output only. The markers are
+// joined at run time, so even a raw console screen (rdcli's fallback when
+// no shell opens) holds them only where the probe printed them.
 const windowsProbe = `$ErrorActionPreference='SilentlyContinue'
 $o=Get-CimInstance Win32_OperatingSystem
 $c=Get-CimInstance Win32_ComputerSystem
 $d=Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'"
-'` + begin + `'
+'RDMCP-FACTS-'+'BEGIN'
 "os_version=$($o.Caption) $($o.Version)"
 "uptime_hours=$([int]((Get-Date)-$o.LastBootUpTime).TotalHours)"
 if($d.Size){"disk_free_pct=$([int]($d.FreeSpace*100/$d.Size))";"disk_free_gb=$([int]($d.FreeSpace/1GB))"}
@@ -43,7 +41,7 @@ if($o.TotalVisibleMemorySize){"mem_free_pct=$([int]($o.FreePhysicalMemory*100/$o
 "cpu_cores=$($c.NumberOfLogicalProcessors)"
 "user=$($c.UserName)"
 "pending_reboot=$(Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')"
-'` + end + `'`
+'RDMCP-FACTS-'+'END'`
 
 // posixProbe runs in sh on Linux and macOS.
 const posixProbe = `echo ` + begin + `
@@ -69,21 +67,11 @@ echo ` + end
 func Command(osFamily string) (string, bool) {
 	switch osFamily {
 	case inventory.OSWindows:
-		return "powershell -NoProfile -NonInteractive -EncodedCommand " + encodePS(windowsProbe), true
+		return windowsProbe, true
 	case inventory.OSLinux, inventory.OSMacOS:
 		return posixProbe, true
 	}
 	return "", false
-}
-
-// encodePS encodes a script for -EncodedCommand (UTF-16LE, base64).
-func encodePS(s string) string {
-	u := utf16.Encode([]rune(s))
-	b := make([]byte, 2*len(u))
-	for i, r := range u {
-		binary.LittleEndian.PutUint16(b[2*i:], r)
-	}
-	return base64.StdEncoding.EncodeToString(b)
 }
 
 var line = regexp.MustCompile(`^([a-z][a-z0-9_]*)=(.*)$`)

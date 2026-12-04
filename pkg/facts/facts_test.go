@@ -1,13 +1,10 @@
 package facts
 
 import (
-	"encoding/base64"
-	"encoding/binary"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf16"
 
 	"github.com/bropines/rdmcp/pkg/inventory"
 )
@@ -33,21 +30,11 @@ func TestCommand(t *testing.T) {
 	if _, ok := Command(inventory.OSAndroid); ok {
 		t.Fatal("android probe")
 	}
+	// The typed Windows script never holds a whole marker: a console echo
+	// of it cannot be taken for the probe's output.
 	c, _ := Command(inventory.OSWindows)
-	enc := c[strings.LastIndex(c, " ")+1:]
-	if strings.Contains(c, begin) {
-		t.Fatal("marker visible in the typed Windows line")
-	}
-	b, err := base64.StdEncoding.DecodeString(enc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	u := make([]uint16, len(b)/2)
-	for i := range u {
-		u[i] = binary.LittleEndian.Uint16(b[2*i:])
-	}
-	if string(utf16.Decode(u)) != windowsProbe {
-		t.Fatal("encoded probe does not round-trip")
+	if strings.Contains(c, begin) || strings.Contains(c, end) || !strings.Contains(c, "'RDMCP-FACTS-'+'BEGIN'") {
+		t.Fatal("windows probe markers")
 	}
 	if p, _ := Command(inventory.OSLinux); !strings.HasPrefix(p, "echo "+begin) {
 		t.Fatal("posix probe")
