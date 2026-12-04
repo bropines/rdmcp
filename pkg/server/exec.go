@@ -136,6 +136,8 @@ type action struct {
 	force bool
 	// noPolite: the action only reads; polite mode guards changes.
 	noPolite bool
+	// why: reasons a human must approve, whatever the policy says.
+	why []string
 	// extra adds lines to the reply after the report.
 	extra func(job *jobs.Job) string
 }
@@ -160,7 +162,7 @@ func (s *Server) runAction(ctx context.Context, req *mcp.CallToolRequest, a acti
 		devs, cmds = append(devs, *d), append(cmds, cmd)
 	}
 	g, ask, err := s.authorize(ctx, req, gate{level: a.level, runbook: a.runbook, devices: devs,
-		summary: a.summary, snapshot: t.snapshot, denied: denied, why: a.forceWhy(s.Policy, devs)})
+		summary: a.summary, snapshot: t.snapshot, denied: denied, why: append(a.forceWhy(s.Policy, devs), a.why...)})
 	if err != nil {
 		return nil, execOut{}, err
 	}

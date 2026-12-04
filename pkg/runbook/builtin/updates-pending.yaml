@@ -1,0 +1,18 @@
+name: updates-pending
+description: Operating system updates waiting to be installed, and whether a reboot is pending.
+read_only: true
+timeout: 5m
+windows: |
+  try {
+    $r = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search("IsInstalled=0 and IsHidden=0")
+    "$($r.Updates.Count) updates pending"
+    $r.Updates | Select-Object -First 30 | ForEach-Object { '- ' + $_.Title }
+  } catch { "cannot query Windows Update: $($_.Exception.Message)" }
+  "pending_reboot=$(Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')"
+linux: |
+  if command -v apt >/dev/null 2>&1; then apt list --upgradable 2>/dev/null | tail -n +2 | head -n 40; echo "$(apt list --upgradable 2>/dev/null | tail -n +2 | wc -l) packages upgradable"
+  elif command -v dnf >/dev/null 2>&1; then dnf -q check-update 2>/dev/null | head -n 40
+  else echo "no apt or dnf"; fi
+  [ -f /var/run/reboot-required ] && echo pending_reboot=true || echo pending_reboot=false
+macos: |
+  softwareupdate -l 2>&1 | head -n 40

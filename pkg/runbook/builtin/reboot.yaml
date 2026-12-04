@@ -1,0 +1,17 @@
+name: reboot
+description: Restart the device after a delay, with a message to the signed-in user. Always needs a human approval.
+dangerous: true
+params:
+  - name: delay_minutes
+    type: int
+    default: "5"
+    min: 1
+    max: 1440
+  - name: message
+    default: "The administrator will restart this computer"
+    pattern: '[^"`$\\]{0,200}'
+windows: |
+  shutdown.exe /r /t ([int]$p_delay_minutes * 60) /c "$p_message" /d p:0:0
+  "restart scheduled in $p_delay_minutes min (cancel on the device: shutdown /a)"
+posix: |
+  shutdown -r +"$p_delay_minutes" "$p_message" 2>&1 && echo "restart scheduled in $p_delay_minutes min (cancel: shutdown -c)"

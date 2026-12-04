@@ -55,6 +55,14 @@ elicitation получает отказ, и в журнал пишется `appr
 уровень `screen`: `exec` его не включает, потому что экран показывает, над чем
 работает человек.
 
+Ранбуки — именованные сценарии с проверенными параметрами: `runbook_list`, `runbook_run`.
+Встроенные: `disk-usage`, `clean-temp`, `processes-top`, `service-status`,
+`service-restart`, `updates-pending`, `event-errors`, `reboot` (опасный: всегда с одобрением).
+Свои кладутся в `<папка конфига>/runbooks/*.yaml` (пример: [docs/runbooks/restart-1c.yaml](docs/runbooks/restart-1c.yaml)).
+Право `runbook:clean-temp` разрешает только этот сценарий, без произвольных команд. Значения
+параметров проверяются по типу, списку и шаблону и передаются переменными (`$p_days`), в текст
+скрипта они не вклеиваются.
+
 Дальше: `fleet_push`/`fleet_pull`, оболочки и проброс портов.
 
 ## Запуск

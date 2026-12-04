@@ -1,0 +1,23 @@
+name: event-errors
+description: Recent errors from the system log (Windows System and Application logs, journald, macOS unified log).
+read_only: true
+timeout: 3m
+params:
+  - name: hours
+    type: int
+    default: "24"
+    min: 1
+    max: 168
+  - name: max
+    type: int
+    default: "30"
+    min: 1
+    max: 200
+windows: |
+  $since = (Get-Date).AddHours(-[int]$p_hours)
+  Get-WinEvent -FilterHashtable @{LogName='System','Application'; Level=1,2; StartTime=$since} -MaxEvents ([int]$p_max) -ErrorAction SilentlyContinue |
+    ForEach-Object { '{0:yyyy-MM-dd HH:mm} {1} [{2}] {3}' -f $_.TimeCreated, $_.LogName, $_.ProviderName, (($_.Message -split "`n")[0]) }
+linux: |
+  journalctl -p err -S "-${p_hours}h" --no-pager -n "$p_max" 2>&1
+macos: |
+  log show --last "${p_hours}h" --style compact --predicate 'messageType == error' 2>/dev/null | tail -n "$p_max"

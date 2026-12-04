@@ -1,0 +1,26 @@
+name: clean-temp
+description: Delete temporary files older than N days (user and system temp folders) and report the space freed.
+timeout: 5m
+params:
+  - name: days
+    type: int
+    default: "7"
+    min: 1
+    max: 365
+windows: |
+  $cut = (Get-Date).AddDays(-[int]$p_days)
+  $dirs = @($env:TEMP, "$env:SystemRoot\Temp") + (Get-ChildItem "$env:SystemDrive\Users\*\AppData\Local\Temp" -Directory -ErrorAction SilentlyContinue).FullName | Select-Object -Unique
+  $freed = 0; $n = 0; $fail = 0
+  foreach ($d in $dirs) {
+    Get-ChildItem -LiteralPath $d -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $cut } | ForEach-Object {
+      $len = $_.Length
+      try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop; $freed += $len; $n++ } catch { $fail++ }
+    }
+  }
+  '{0} files deleted, {1:N1} MB freed, {2} in use or denied' -f $n, ($freed/1MB), $fail
+posix: |
+  before=$(df -Pk /tmp | awk 'NR==2{print $4}')
+  n=$(find /tmp /var/tmp -xdev -type f -mtime +"$p_days" 2>/dev/null | wc -l | tr -d ' ')
+  find /tmp /var/tmp -xdev -type f -mtime +"$p_days" -delete 2>/dev/null
+  after=$(df -Pk /tmp | awk 'NR==2{print $4}')
+  echo "$n files older than $p_days days deleted, $(( (after - before) / 1024 )) MB freed"

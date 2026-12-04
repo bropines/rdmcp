@@ -1,0 +1,14 @@
+name: service-restart
+description: Restart a service (Windows service, systemd unit or launchd system job) and show its state after.
+params:
+  - name: name
+    required: true
+    pattern: '[A-Za-z0-9_.@-]{1,128}'
+windows: |
+  Restart-Service -Name $p_name -Force -ErrorAction Stop
+  Start-Sleep -Seconds 2
+  Get-Service -Name $p_name | Select-Object Name, Status | Format-Table -AutoSize | Out-String
+linux: |
+  systemctl restart "$p_name" && sleep 2 && systemctl is-active "$p_name"
+macos: |
+  launchctl kickstart -k "system/$p_name" && launchctl print "system/$p_name" 2>/dev/null | grep -E '^\s*state'

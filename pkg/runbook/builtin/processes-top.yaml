@@ -1,0 +1,20 @@
+name: processes-top
+description: The processes using the most CPU time or memory.
+read_only: true
+params:
+  - name: by
+    type: enum
+    values: [cpu, memory]
+    default: memory
+  - name: top
+    type: int
+    default: "15"
+    min: 1
+    max: 50
+windows: |
+  $prop = if ($p_by -eq 'cpu') { 'CPU' } else { 'WorkingSet64' }
+  Get-Process | Sort-Object $prop -Descending | Select-Object -First ([int]$p_top) Id, ProcessName, @{n='CPU_s';e={[int]$_.CPU}}, @{n='MemMB';e={[int]($_.WorkingSet64/1MB)}} | Format-Table -AutoSize | Out-String -Width 200
+posix: |
+  if [ "$p_by" = cpu ]; then k=3; else k=4; fi
+  ps -axo pid,comm,%cpu,%mem 2>/dev/null | awk 'NR==1' 
+  ps -axo pid,comm,%cpu,%mem 2>/dev/null | awk 'NR>1' | sort -k"$k" -rn | head -n "$p_top"

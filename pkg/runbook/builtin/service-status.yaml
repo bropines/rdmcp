@@ -1,0 +1,15 @@
+name: service-status
+description: State of a service (Windows service, systemd unit or launchd job), or of all services matching a name pattern.
+read_only: true
+params:
+  - name: name
+    description: service name; * and ? wildcards on Windows
+    required: true
+    pattern: '[A-Za-z0-9_.@*?-]{1,128}'
+windows: |
+  Get-Service -Name $p_name -ErrorAction SilentlyContinue | Select-Object Name, Status, StartType, DisplayName | Format-Table -AutoSize | Out-String -Width 200
+  if (-not (Get-Service -Name $p_name -ErrorAction SilentlyContinue)) { "no service matches $p_name" }
+linux: |
+  systemctl status --no-pager --lines=10 "$p_name" 2>&1 | head -n 30
+macos: |
+  launchctl list 2>/dev/null | awk -v n="$p_name" 'NR==1 || index($3, n)'

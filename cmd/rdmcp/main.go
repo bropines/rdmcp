@@ -30,6 +30,7 @@ import (
 	"github.com/bropines/rdmcp/pkg/inventory/rdpro"
 	"github.com/bropines/rdmcp/pkg/jobs"
 	"github.com/bropines/rdmcp/pkg/policy"
+	"github.com/bropines/rdmcp/pkg/runbook"
 	"github.com/bropines/rdmcp/pkg/server"
 	"github.com/bropines/rdmcp/pkg/targets"
 )
@@ -177,6 +178,10 @@ func build(path string, log *slog.Logger) (*app, error) {
 	if err != nil {
 		return nil, fmt.Errorf("facts: %w", err)
 	}
+	rbs, err := runbook.Load(cfg.RunbooksDir())
+	if err != nil {
+		return nil, err
+	}
 	res := &targets.Resolver{Facts: fs.Get, Saved: func(name string) (string, error) {
 		if s, ok := cfg.Saved[name]; ok {
 			return s, nil
@@ -231,6 +236,7 @@ func build(path string, log *slog.Logger) (*app, error) {
 		ReplyBudget: cfg.Limits.ReplyBudget,
 		Exec:        conn,
 		Facts:       fs,
+		Runbooks:    rbs,
 		Limits: server.Limits{ExecTimeout: cfg.Limits.ExecTimeout.D(0), MaxExecTimeout: cfg.Limits.MaxExecTimeout.D(0),
 			Parallel: cfg.Limits.Parallel, MaxOutput: cfg.Limits.MaxOutput},
 	}
@@ -317,6 +323,7 @@ func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
 		rules = []string{"(no rules: read only everywhere)"}
 	}
 	fmt.Fprintf(stdout, "policy:\n  %s\n", strings.Join(rules, "\n  "))
+	fmt.Fprintf(stdout, "runbooks: %d (%s; files in %s)\n", len(a.srv.Runbooks), strings.Join(a.srv.Runbooks.Names(), ", "), a.cfg.RunbooksDir())
 	if len(v.Errors) > 0 || warn > 0 {
 		return 1
 	}

@@ -1,0 +1,16 @@
+# Пример своего ранбука. Положи в <папка конфига>/runbooks/ (или runbooks.dir в rdmcp.yaml)
+# и дай право в правиле: allow: ["runbook:restart-1c"].
+name: restart-1c
+description: Restart the 1C:Enterprise server agent and show its state.
+approve: true          # всегда спрашивать человека
+timeout: 2m
+params:
+  - name: version
+    type: enum
+    values: ["8.3"]
+    default: "8.3"
+windows: |
+  $svc = Get-Service -Name "1C:Enterprise $p_version Server Agent*" -ErrorAction Stop | Select-Object -First 1
+  Restart-Service -InputObject $svc -Force -ErrorAction Stop
+  Start-Sleep -Seconds 5
+  Get-Service -Name $svc.Name | Select-Object Name, Status | Format-Table -AutoSize | Out-String

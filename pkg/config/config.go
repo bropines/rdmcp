@@ -28,6 +28,7 @@ type Config struct {
 	Limits    Limits    `yaml:"limits"`
 	Audit     Audit     `yaml:"audit"`
 	Facts     Facts     `yaml:"facts"`
+	Runbooks  Runbooks  `yaml:"runbooks"`
 	// Saved are named selectors, used as @name.
 	Saved map[string]string `yaml:"saved"`
 
@@ -64,11 +65,11 @@ type RDCli struct {
 
 // Policy is the local access layer.
 type Policy struct {
-	MaxTargetsWithoutApproval int    `yaml:"max_targets_without_approval"`
+	MaxTargetsWithoutApproval int `yaml:"max_targets_without_approval"`
 	// Polite: commands run only when nobody touched the device for this long
 	// (polite mode, Windows and macOS). Unset: off.
 	Polite Duration `yaml:"polite"`
-	Rules                     []Rule `yaml:"rules"`
+	Rules  []Rule   `yaml:"rules"`
 }
 
 // Rule grants levels on the devices its selector matches; first match wins.
@@ -101,6 +102,11 @@ type Audit struct {
 // Facts is where collected facts are kept.
 type Facts struct {
 	Path string `yaml:"path"` // default <config dir>/facts.json
+}
+
+// Runbooks says where runbook files live (the built-in ones are always there).
+type Runbooks struct {
+	Dir string `yaml:"dir"` // default <config dir>/runbooks
 }
 
 // Duration is a time.Duration written like "90s" or "10m".
@@ -281,4 +287,12 @@ func (c *Config) FactsPath() string {
 		return c.Path(c.Facts.Path)
 	}
 	return c.Path("facts.json")
+}
+
+// RunbooksDir is the directory of runbook files.
+func (c *Config) RunbooksDir() string {
+	if c.Runbooks.Dir != "" {
+		return c.Path(c.Runbooks.Dir)
+	}
+	return filepath.Join(c.dir, "runbooks")
 }

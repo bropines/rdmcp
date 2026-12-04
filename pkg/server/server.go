@@ -21,6 +21,7 @@ import (
 	"github.com/bropines/rdmcp/pkg/jobs"
 	"github.com/bropines/rdmcp/pkg/policy"
 	"github.com/bropines/rdmcp/pkg/report"
+	"github.com/bropines/rdmcp/pkg/runbook"
 	"github.com/bropines/rdmcp/pkg/targets"
 )
 
@@ -42,7 +43,9 @@ type Server struct {
 	Facts *facts.Store
 	// Screen takes screenshots; nil: Exec, when it can.
 	Screen Screener
-	Limits Limits
+	// Runbooks are the named scripts runbook_run may run.
+	Runbooks runbook.Set
+	Limits   Limits
 	// Approver asks a human to approve an action and names who did; nil:
 	// MCP elicitation. It must never be answerable by the agent itself.
 	Approver func(ctx context.Context, message string) (approvedBy string, err error)
@@ -105,6 +108,13 @@ func (s *Server) MCP() *mcp.Server {
 		ReadOnlyHint: true, OpenWorldHint: ptr(true)},
 		Description: "A PNG of one device's screen, taken by the device through a view-only session (no input, no clipboard, no files). Needs the screen level; the person at the device sees a connection. RustDesk 1.5.3+; iOS cannot be viewed."},
 		s.toolScreenshot)
+	mcp.AddTool(srv, &mcp.Tool{Name: "runbook_list", Annotations: ro("List runbooks"),
+		Description: "The runbooks: named, reviewed scripts with typed parameters. Prefer them to fleet_exec: a policy may grant runbook:NAME where it grants no exec."},
+		s.toolRunbookList)
+	mcp.AddTool(srv, &mcp.Tool{Name: "runbook_run", Annotations: &mcp.ToolAnnotations{Title: "Run a runbook",
+		DestructiveHint: ptr(true), OpenWorldHint: ptr(true)},
+		Description: "Run a runbook on one device or a snapshot's devices with checked parameters. Needs runbook:NAME (or exec). Dangerous runbooks (reboot) and many devices ask a human to approve first; polite mode skips devices a person is using unless the runbook only reads."},
+		s.toolRunbookRun)
 	return srv
 }
 

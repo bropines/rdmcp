@@ -1,0 +1,35 @@
+name: disk-usage
+description: Free space on every disk; with path, also the largest folders inside it (measured for at most about two minutes).
+read_only: true
+timeout: 3m
+params:
+  - name: path
+    description: folder whose subfolders to measure, e.g. C:\Users or /home; empty for disks only
+    pattern: '[^"`$;|&<>]*'
+  - name: top
+    type: int
+    default: "10"
+    min: 1
+    max: 50
+windows: |
+  Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { '{0} {1:N1} GB free of {2:N1} GB ({3}%)' -f $_.DeviceID, ($_.FreeSpace/1GB), ($_.Size/1GB), [int]($_.FreeSpace*100/[math]::Max($_.Size,1)) }
+  if ($p_path) {
+    $sw = [Diagnostics.Stopwatch]::StartNew(); $partial = $false
+    $rows = foreach ($d in Get-ChildItem -LiteralPath $p_path -Directory -Force -ErrorAction SilentlyContinue) {
+      if ($sw.Elapsed.TotalSeconds -gt 110) { $partial = $true; break }
+      $s = (Get-ChildItem -LiteralPath $d.FullName -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+      [pscustomobject]@{ GB = [math]::Round($s/1GB, 2); Folder = $d.FullName }
+    }
+    ''
+    "Largest folders in ${p_path}:"
+    $rows | Sort-Object GB -Descending | Select-Object -First ([int]$p_top) | Format-Table -AutoSize | Out-String -Width 200
+    if ($partial) { '(stopped after two minutes: some folders were not measured)' }
+  }
+posix: |
+  df -h 2>/dev/null | grep -v -E '^(tmpfs|devtmpfs|overlay|map |devfs)'
+  if [ -n "$p_path" ]; then
+    echo
+    echo "Largest folders in $p_path:"
+    if command -v timeout >/dev/null 2>&1; then t="timeout 110"; else t=""; fi
+    $t du -x -k -d 1 "$p_path" 2>/dev/null | sort -rn | head -n $((p_top + 1)) | awk '{printf "%8.2f GB  %s\n", $1/1048576, $2}'
+  fi
