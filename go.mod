@@ -3,7 +3,7 @@ module github.com/bropines/rdmcp
 go 1.27.0
 
 require (
-	github.com/bropines/rdcli v0.1.0
+	github.com/bropines/rdcli v0.1.1
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	go.yaml.in/yaml/v3 v3.0.5
 	golang.org/x/sys v0.50.0
