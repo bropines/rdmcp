@@ -107,6 +107,11 @@ func (s *Server) RunWatch(ctx context.Context, w Watch) (*WatchReport, error) {
 		if !ok || d.Presence.Known && !d.Presence.Online {
 			continue
 		}
+		if d.NeedsWindow(s.now()) {
+			// Nobody is there to approve a window for a scheduled run.
+			rep.Unreached = append(rep.Unreached, d.Name()+": "+connect.StatusNoWindow)
+			continue
+		}
 		probe, cmds = append(probe, d), append(cmds, c)
 	}
 	if len(probe) > 0 {

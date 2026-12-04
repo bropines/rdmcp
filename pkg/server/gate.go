@@ -118,6 +118,20 @@ func (s *Server) authorize(ctx context.Context, req *mcp.CallToolRequest, g gate
 	if len(dec.Allowed) == 0 {
 		return nil, nil, refuse(audit.Deny, fmt.Sprintf("the policy allows %s on none of the %d devices", g.level, len(g.devices)), out.denied)
 	}
+	// RD Panel access windows: hbbs lets the account in only while one is
+	// open, for reads too. Consuming a panel approval opens it.
+	window := 0
+	now := s.now()
+	for _, d := range g.devices {
+		if slices.Contains(dec.Allowed, d.ID) && d.NeedsWindow(now) {
+			window++
+		}
+	}
+	if window > 0 {
+		dec.NeedApproval = true
+		dec.Why = append(dec.Why, fmt.Sprintf("RD Panel lets the agent connect to %d device(s) only inside an approved access window, and none is open", window))
+		out.why = dec.Why
+	}
 	if !dec.NeedApproval {
 		return out, nil, nil
 	}
@@ -130,7 +144,7 @@ func (s *Server) authorize(ctx context.Context, req *mcp.CallToolRequest, g gate
 		names = append(names, byID[id])
 	}
 	a := approval{summary: g.summary, level: g.level, devices: names, why: dec.Why, ids: dec.Allowed,
-		key: approvalKey(req, g.level, dec.Allowed), argsKey: approvalKey(req, g.level, nil)}
+		key: approvalKey(req, g.level, dec.Allowed), argsKey: approvalKey(req, g.level, nil), window: window > 0}
 	by, ask, err := s.approve(ctx, req, a)
 	switch {
 	case ask != nil:
@@ -154,6 +168,7 @@ type approval struct {
 	key     string   // binds an answer to this exact call and device set
 	ids     []string // device IDs
 	argsKey string   // the call without its devices (the panel checks those apart)
+	window  bool     // an access window is needed: only the panel can open one
 }
 
 func (a approval) message() string {
@@ -211,6 +226,12 @@ type pendingApproval struct {
 // with the answer and that state. The state is accepted once, only for the
 // same arguments and devices, and for 10 minutes.
 func (s *Server) approve(ctx context.Context, req *mcp.CallToolRequest, a approval) (string, *mcp.CallToolResult, error) {
+	if a.window {
+		if s.PanelApprovals == nil {
+			return "", nil, fmt.Errorf("%w: RD Panel requires an access window and only an approval in the panel opens one (set inventory.rdpanel and policy.approvals)", ErrApprovalUnavailable)
+		}
+		return s.approvePanel(ctx, req, a)
+	}
 	if s.Approver != nil {
 		by, err := s.Approver(ctx, a.message())
 		return by, nil, err

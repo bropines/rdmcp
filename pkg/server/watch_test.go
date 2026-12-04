@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bropines/rdmcp/pkg/facts"
 	"github.com/bropines/rdmcp/pkg/inventory"
@@ -66,5 +67,29 @@ func TestWatch(t *testing.T) {
 	raw, _ := os.ReadFile(auditPath)
 	if !strings.Contains(string(raw), `"actor":"rdmcp watch"`) {
 		t.Errorf("audit: %s", raw)
+	}
+}
+
+// A scheduled watch cannot ask for an access window: devices without one
+// are skipped as no_window.
+func TestWatchSkipsNoWindow(t *testing.T) {
+	fx, wp := &fakeExec{}, &windowProvider{}
+	var srv *Server
+	dialWith(t, func(s *Server) {
+		store, _ := facts.Open("")
+		s.Exec, s.Facts, s.Resolver.Facts, s.Inventory = fx, store, store.Get, inventory.New(time.Minute, wp)
+		srv = s
+	}, nil)
+	rep, err := srv.RunWatch(context.Background(), Watch{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fx.runs) != 0 || rep.Probed != 0 || len(rep.Unreached) != 1 || !strings.HasSuffix(rep.Unreached[0], ": no_window") {
+		t.Fatalf("runs %v, report %+v", fx.runs, rep)
+	}
+	wp.open(time.Hour)
+	srv.Inventory.Refresh(context.Background())
+	if rep, err = srv.RunWatch(context.Background(), Watch{}); err != nil || fx.runs["100"] == "" {
+		t.Fatalf("inside a window: %+v %v", rep, err)
 	}
 }

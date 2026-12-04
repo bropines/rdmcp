@@ -64,6 +64,21 @@ type Access struct {
 	// Capabilities of the control role: keyboard_mouse, clipboard,
 	// file_transfer, audio, tcp_tunneling, terminal, restart.
 	Capabilities map[string]bool `json:"capabilities"`
+	// WindowRequired: the panel lets the account connect only inside an
+	// approved access window; WindowUntil is when the open one ends (nil:
+	// none open).
+	WindowRequired bool       `json:"window_required,omitempty"`
+	WindowUntil    *time.Time `json:"window_until,omitempty"`
+}
+
+// WindowMargin: a window closer than this to its end counts as closed, so
+// a connection does not start in the last seconds and get refused.
+const WindowMargin = 30 * time.Second
+
+// NeedsWindow reports whether connecting to d now needs a new access window.
+func (d Device) NeedsWindow(now time.Time) bool {
+	a := d.Access
+	return a != nil && a.WindowRequired && (a.WindowUntil == nil || !a.WindowUntil.After(now.Add(WindowMargin)))
 }
 
 // Presence is what the inventory knows about a device being reachable.

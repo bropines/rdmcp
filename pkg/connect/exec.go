@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/bropines/rdcli/pkg/fleet"
@@ -111,6 +112,9 @@ func (c *Connector) execOne(ctx context.Context, t *rdclient.Target, cmd string,
 func toItem(d inventory.Device, r fleet.Result) report.Item {
 	it := report.Item{ID: d.ID, Name: d.Name(), Status: string(r.Status), Severity: r.Status.Severity(),
 		ExitCode: r.ExitCode, Output: r.Output, Truncated: r.Truncated, Error: r.Err, Duration: r.Duration}
+	if strings.Contains(r.Err, NoWindowReason) {
+		it.Status = StatusNoWindow
+	}
 	for _, s := range []string{d.ID, d.Alias, d.Hostname} {
 		if len(s) >= 3 {
 			it.Mask = append(it.Mask, s)
@@ -118,3 +122,10 @@ func toItem(d inventory.Device, r fleet.Result) report.Item {
 	}
 	return it
 }
+
+// NoWindowReason is how hbbs (through RD Panel) refuses a connection
+// outside an approved access window; StatusNoWindow reports it.
+const (
+	NoWindowReason = "No approved access window for this device"
+	StatusNoWindow = "no_window"
+)

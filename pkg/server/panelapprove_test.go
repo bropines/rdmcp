@@ -45,7 +45,7 @@ func (f *fakeApprovals) CreateApproval(_ context.Context, r rdpanel.ApprovalRequ
 	}
 	f.n++
 	a := &rdpanel.Approval{ID: fmt.Sprintf("apr_%032d", f.n), Status: "pending", Summary: r.Summary, Level: r.Level,
-		Targets: r.Targets, TargetsSHA256: r.TargetsSHA256, ArgsSHA256: r.ArgsSHA256,
+		Targets: r.Targets, TargetsSHA256: r.TargetsSHA256, ArgsSHA256: r.ArgsSHA256, Why: r.Why,
 		Requester: &rdpanel.Ref{ID: agentID, Name: "rdmcp-agent"}, ExpiresAt: f.now().Add(time.Duration(r.TTLSeconds) * time.Second)}
 	a.URL = "https://panel.test/approvals?approval=" + a.ID
 	f.byID[a.ID], f.last = a, a.ID

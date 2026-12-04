@@ -347,6 +347,14 @@ func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stdout, "  WARNING: the agent is a panel admin; connection rules never restrict admins. Use a separate non-admin user.")
 				warn++
 			}
+			if me.AccessWindows {
+				line := "  access windows: on (every connection needs a window approved in the panel; scheduled runs skip devices without one)"
+				if a.srv.PanelApprovals == nil {
+					line += "\n  WARNING: approvals do not go through the panel (policy.approvals: elicitation), so no window can be opened"
+					warn++
+				}
+				fmt.Fprintln(stdout, line)
+			}
 			if me.Scope != "connect" && me.Scope != "write" {
 				fmt.Fprintln(stdout, "  WARNING: the token cannot mint client tokens (scope connect needed to reach devices)")
 				warn++
@@ -360,6 +368,9 @@ func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
 		}
 		if len(causes) > 0 {
 			fmt.Fprintf(stdout, "  access causes: %v\n", causes)
+		}
+		if causes["no_rules"] > 0 {
+			fmt.Fprintln(stdout, "  NOTE: the panel has no connection rules yet: a non-admin account reaches a device only with its password. Add a rule for this account in the panel.")
 		}
 		if a.cfg.Inventory.RDPro != nil && !a.panel.Admin {
 			fmt.Fprintln(stdout, "  NOTE: RustDesk Pro devices carry no panel access; the panel layer denies actions on them")

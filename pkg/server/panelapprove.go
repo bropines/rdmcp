@@ -158,6 +158,12 @@ func (s *Server) approvePanel(ctx context.Context, req *mcp.CallToolRequest, a a
 		if who == "" {
 			return "", nil, fmt.Errorf("approval %s carries no approver; refused", p.ID)
 		}
+		if a.window && s.Inventory != nil {
+			// The consume opened the window: let later calls see it.
+			if _, err := s.Inventory.Refresh(ctx); err != nil {
+				s.logWarn("inventory refresh after an access window opened", err)
+			}
+		}
 		return "panel:" + who, nil, nil
 	case rdpanel.IsCode(err, rdpanel.CodeApprovalPending):
 		return "", waiting(p, false), nil

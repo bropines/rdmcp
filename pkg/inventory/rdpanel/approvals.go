@@ -35,6 +35,8 @@ type Approval struct {
 	DecidedBy     *Ref      `json:"decided_by"`
 	Reason        string    `json:"reason"`
 	URL           string    `json:"url"`
+	// WindowUntil: the access window the consume opened on the targets.
+	WindowUntil *time.Time `json:"window_until"`
 }
 
 // DecidedByName is who decided, "" when nobody has.
@@ -61,6 +63,9 @@ type ApprovalRequest struct {
 	Why           []string `json:"why,omitempty"`
 	TTLSeconds    int      `json:"ttl_seconds,omitempty"`
 	Actor         string   `json:"actor,omitempty"`
+	// WindowSeconds: how long the access window the consume opens lasts
+	// (60..3600; 0: the panel default, 15 minutes).
+	WindowSeconds int `json:"window_seconds,omitempty"`
 }
 
 // Limits of POST /approvals.

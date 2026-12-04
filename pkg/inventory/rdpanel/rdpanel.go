@@ -47,6 +47,36 @@ type Provider struct {
 
 	tokMu    sync.Mutex
 	clientTk *ClientToken
+
+	clockMu sync.Mutex
+	skew    time.Duration // the panel's clock minus ours, from its Date header
+}
+
+// noteClock remembers how far the panel's clock is from ours. Date has
+// second precision, so differences under two seconds are ignored.
+func (p *Provider) noteClock(resp *http.Response) {
+	t, err := http.ParseTime(resp.Header.Get("Date"))
+	if err != nil {
+		return
+	}
+	d := time.Until(t)
+	if d > -2*time.Second && d < 2*time.Second {
+		d = 0
+	}
+	p.clockMu.Lock()
+	p.skew = d
+	p.clockMu.Unlock()
+}
+
+// localTime turns a panel time into ours (nil stays nil).
+func (p *Provider) localTime(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	p.clockMu.Lock()
+	l := t.Add(-p.skew)
+	p.clockMu.Unlock()
+	return &l
 }
 
 // New returns a provider for the panel at baseURL (its origin, e.g.
@@ -80,22 +110,28 @@ type Me struct {
 	IsService bool `json:"is_service"`
 	// Scope is the API token's scope: "read" or "write".
 	Scope string `json:"scope"`
+	// AccessWindows: every connection of the account needs an approved
+	// access window (the account's flag and the panel's switch are both on).
+	AccessWindows bool `json:"access_windows"`
 }
 
 // Me reports the token's user and scope (GET /auth/me).
 func (p *Provider) Me(ctx context.Context) (*Me, error) {
 	var r struct {
 		User struct {
-			Username  string `json:"username"`
-			Role      string `json:"role"`
-			IsService bool   `json:"is_service"`
+			Username      string `json:"username"`
+			Role          string `json:"role"`
+			IsService     bool   `json:"is_service"`
+			AccessWindows bool   `json:"access_windows"`
 		} `json:"user"`
-		Scope string `json:"api_token_scope"`
+		Scope    string `json:"api_token_scope"`
+		Enforced bool   `json:"access_windows_enforced"`
 	}
 	if err := p.get(ctx, "/auth/me", nil, &r); err != nil {
 		return nil, err
 	}
-	return &Me{Username: r.User.Username, Role: r.User.Role, IsService: r.User.IsService, Scope: r.Scope}, nil
+	return &Me{Username: r.User.Username, Role: r.User.Role, IsService: r.User.IsService, Scope: r.Scope,
+		AccessWindows: r.User.AccessWindows && r.Enforced}, nil
 }
 
 // Fetch implements inventory.Provider.
@@ -233,6 +269,7 @@ func (p *Provider) get(ctx context.Context, path string, q url.Values, out any) 
 		return err
 	}
 	defer resp.Body.Close()
+	p.noteClock(resp)
 	body := io.LimitReader(resp.Body, 64<<20)
 	if resp.StatusCode/100 != 2 {
 		se := &StatusError{Status: resp.StatusCode}

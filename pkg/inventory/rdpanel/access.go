@@ -31,7 +31,8 @@ func (p *Provider) fetchAccess(ctx context.Context) (*inventory.Snapshot, error)
 			d.Books = append(d.Books, b.Name)
 		}
 		d.HasPassword = a.PasswordAvailable
-		acc := &inventory.Access{Cause: a.Cause, Capabilities: a.Capabilities}
+		acc := &inventory.Access{Cause: a.Cause, Capabilities: a.Capabilities,
+			WindowRequired: a.WindowRequired, WindowUntil: p.localTime(a.WindowUntil)}
 		if a.Rule != nil {
 			acc.Rule = *a.Rule
 		}
@@ -68,7 +69,9 @@ type accessDTO struct {
 		Name     string `json:"name"`
 		Personal bool   `json:"personal"`
 	} `json:"books"`
-	PasswordAvailable bool `json:"password_available"`
+	PasswordAvailable bool       `json:"password_available"`
+	WindowRequired    bool       `json:"window_required"`
+	WindowUntil       *time.Time `json:"window_until"`
 }
 
 // ClientToken is a short-lived RustDesk client token of the agent's panel
