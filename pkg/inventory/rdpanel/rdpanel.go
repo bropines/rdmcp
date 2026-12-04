@@ -75,6 +75,9 @@ func (p *Provider) Name() string { return Name }
 type Me struct {
 	Username string `json:"username"`
 	Role     string `json:"role"`
+	// IsService: a service account (no password, no interactive login),
+	// the kind an agent should use.
+	IsService bool `json:"is_service"`
 	// Scope is the API token's scope: "read" or "write".
 	Scope string `json:"scope"`
 }
@@ -83,15 +86,16 @@ type Me struct {
 func (p *Provider) Me(ctx context.Context) (*Me, error) {
 	var r struct {
 		User struct {
-			Username string `json:"username"`
-			Role     string `json:"role"`
+			Username  string `json:"username"`
+			Role      string `json:"role"`
+			IsService bool   `json:"is_service"`
 		} `json:"user"`
 		Scope string `json:"api_token_scope"`
 	}
 	if err := p.get(ctx, "/auth/me", nil, &r); err != nil {
 		return nil, err
 	}
-	return &Me{Username: r.User.Username, Role: r.User.Role, Scope: r.Scope}, nil
+	return &Me{Username: r.User.Username, Role: r.User.Role, IsService: r.User.IsService, Scope: r.Scope}, nil
 }
 
 // Fetch implements inventory.Provider.
@@ -197,6 +201,8 @@ type StatusError struct {
 	Status  int
 	Code    string
 	Message string
+	// RetryAfter is the Retry-After of a 429 or 503.
+	RetryAfter time.Duration
 }
 
 func (e *StatusError) Error() string {
@@ -247,7 +253,8 @@ func (p *Provider) get(ctx context.Context, path string, q url.Values, out any) 
 	return nil
 }
 
-type ref struct {
+// Ref is a panel object named by ID and name.
+type Ref struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 }
@@ -271,8 +278,8 @@ type deviceDTO struct {
 	Alias           string     `json:"alias"`
 	Note            string     `json:"note"`
 	Owner           *userRef   `json:"owner"`
-	DeviceGroup     *ref       `json:"device_group"`
-	Strategy        *ref       `json:"strategy"`
+	DeviceGroup     *Ref       `json:"device_group"`
+	Strategy        *Ref       `json:"strategy"`
 	Online          bool       `json:"online"`
 	NotRegistered   bool       `json:"not_registered"`
 	OnlineSince     *time.Time `json:"online_since"`
@@ -310,7 +317,7 @@ type groupDTO struct {
 	Name        string `json:"name"`
 	Note        string `json:"note"`
 	DeviceCount int    `json:"device_count"`
-	Strategy    *ref   `json:"strategy"`
+	Strategy    *Ref   `json:"strategy"`
 }
 
 type bookDTO struct {

@@ -129,15 +129,15 @@ func (s *Server) authorize(ctx context.Context, req *mcp.CallToolRequest, g gate
 	for _, id := range dec.Allowed {
 		names = append(names, byID[id])
 	}
-	a := approval{summary: g.summary, level: g.level, devices: names, why: dec.Why,
-		key: approvalKey(req, g.level, dec.Allowed)}
+	a := approval{summary: g.summary, level: g.level, devices: names, why: dec.Why, ids: dec.Allowed,
+		key: approvalKey(req, g.level, dec.Allowed), argsKey: approvalKey(req, g.level, nil)}
 	by, ask, err := s.approve(ctx, req, a)
 	switch {
 	case ask != nil:
 		return nil, ask, nil
 	case errors.Is(err, ErrApprovalUnavailable):
 		return nil, nil, refuse(audit.Approval, "a human approval is needed ("+out.reason()+
-			") and this MCP client cannot ask one ("+err.Error()+"). Ask the operator to run it from a client that supports elicitation, or narrow the targets.", out.denied)
+			") and this MCP client cannot ask one ("+err.Error()+"). Ask the operator to run it from a client that supports elicitation, set up approvals in RD Panel (policy.approvals), or narrow the targets.", out.denied)
 	case err != nil:
 		return nil, nil, refuse(audit.Deny, "not approved: "+err.Error(), out.denied)
 	}
@@ -151,7 +151,9 @@ type approval struct {
 	level   policy.Level
 	devices []string
 	why     []string
-	key     string // binds an answer to this exact call and device set
+	key     string   // binds an answer to this exact call and device set
+	ids     []string // device IDs
+	argsKey string   // the call without its devices (the panel checks those apart)
 }
 
 func (a approval) message() string {
@@ -212,6 +214,9 @@ func (s *Server) approve(ctx context.Context, req *mcp.CallToolRequest, a approv
 	if s.Approver != nil {
 		by, err := s.Approver(ctx, a.message())
 		return by, nil, err
+	}
+	if s.usePanel(req) {
+		return s.approvePanel(ctx, req, a)
 	}
 	if req == nil || req.Session == nil {
 		return "", nil, fmt.Errorf("%w: no client session", ErrApprovalUnavailable)

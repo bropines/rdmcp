@@ -59,12 +59,18 @@ type Server struct {
 	// Approver asks a human to approve an action and names who did; nil:
 	// MCP elicitation. It must never be answerable by the agent itself.
 	Approver func(ctx context.Context, message string) (approvedBy string, err error)
+	// PanelApprovals asks RD Panel when the client cannot ask its user
+	// (ApprovalMode auto) or always (panel).
+	PanelApprovals PanelApprovals
+	ApprovalMode   string
 
 	fwd forwards
 
 	approvalMu sync.Mutex
 	approvals  map[string]pendingApproval // request state → pending
-	Now        func() time.Time
+	// panel approvals asked, by the arguments' hash
+	panelApprovals map[string]panelPending
+	Now            func() time.Time
 }
 
 const instructions = `RdMCP gives you a fleet of office computers reached through RustDesk.

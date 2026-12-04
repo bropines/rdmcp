@@ -69,6 +69,9 @@ type RDCli struct {
 // Policy is the local access layer.
 type Policy struct {
 	MaxTargetsWithoutApproval int `yaml:"max_targets_without_approval"`
+	// Approvals: where a human approves. auto (default): the MCP client
+	// when it can ask its user, else RD Panel; elicitation; panel.
+	Approvals string `yaml:"approvals"`
 	// Polite: commands run only when nobody touched the device for this long
 	// (polite mode, Windows and macOS). Unset: off.
 	Polite Duration `yaml:"polite"`
@@ -112,6 +115,9 @@ type Audit struct {
 	Path     string `yaml:"path"`      // default <config dir>/audit.jsonl
 	MaxBytes int64  `yaml:"max_bytes"` // rotation size
 	Keep     int    `yaml:"keep"`
+	// Panel copies the journal to RD Panel (/audit/external), where admins
+	// see the agent's actions next to the panel's own audit log.
+	Panel bool `yaml:"panel"`
 }
 
 // Facts is where collected facts are kept.
@@ -255,6 +261,15 @@ func refuseLiteralSecrets(b []byte) error {
 }
 
 func (c *Config) validate() error {
+	switch c.Policy.Approvals {
+	case "", "auto", "elicitation":
+	case "panel":
+		if c.Inventory.RDPanel == nil {
+			return errors.New("policy.approvals: panel needs inventory.rdpanel")
+		}
+	default:
+		return fmt.Errorf("policy.approvals: want auto, elicitation or panel, not %q", c.Policy.Approvals)
+	}
 	if c.Inventory.RDPanel == nil && c.Inventory.RDPro == nil {
 		return errors.New("inventory: configure rdpanel or rdpro")
 	}

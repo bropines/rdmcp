@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -129,6 +130,9 @@ type app struct {
 	audit *audit.Log
 	jobs  *jobs.Manager
 	conn  *connect.Connector
+	// shipping the journal to the panel, when on
+	shipStop func()
+	shipDone chan struct{}
 }
 
 func (a *app) close() {
@@ -138,6 +142,10 @@ func (a *app) close() {
 	a.jobs.Shutdown(ctx)
 	if a.conn != nil {
 		a.conn.Close()
+	}
+	if a.shipStop != nil {
+		a.shipStop()
+		<-a.shipDone
 	}
 	a.audit.Close()
 }
@@ -253,25 +261,42 @@ func build(path string, log *slog.Logger) (*app, error) {
 	conn := connect.New(store, cfg.RDCli.Server, ts, connect.Options{Logger: log,
 		ConnectTimeout: cfg.Limits.ConnectTimeout.D(0), MaxConnections: cfg.Limits.MaxConnections,
 		HTTP: rdHTTP, MaxSessions: cfg.Limits.MaxSessions, Retry: cfg.Limits.Retry, RetryDelay: cfg.Limits.RetryDelay.D(0)})
+	var panelApprovals server.PanelApprovals
+	if panel != nil {
+		panelApprovals = panel
+	}
 	srv := &server.Server{
-		Version:     Version,
-		Inventory:   inventory.New(cfg.Inventory.TTL.D(time.Minute), providers...),
-		Resolver:    res,
-		Snapshots:   &targets.Snapshots{},
-		Policy:      pol,
-		Audit:       al,
-		Jobs:        jm,
-		Logger:      log,
-		ReplyBudget: cfg.Limits.ReplyBudget,
-		Exec:        conn,
-		Facts:       fs,
-		Runbooks:    rbs,
-		Files:       server.Files{Outbox: outbox, Inbox: inbox},
-		WatchDir:    cfg.WatchDir(),
+		Version:        Version,
+		Inventory:      inventory.New(cfg.Inventory.TTL.D(time.Minute), providers...),
+		Resolver:       res,
+		Snapshots:      &targets.Snapshots{},
+		Policy:         pol,
+		ApprovalMode:   cfg.Policy.Approvals,
+		PanelApprovals: panelApprovals,
+		Audit:          al,
+		Jobs:           jm,
+		Logger:         log,
+		ReplyBudget:    cfg.Limits.ReplyBudget,
+		Exec:           conn,
+		Facts:          fs,
+		Runbooks:       rbs,
+		Files:          server.Files{Outbox: outbox, Inbox: inbox},
+		WatchDir:       cfg.WatchDir(),
 		Limits: server.Limits{ExecTimeout: cfg.Limits.ExecTimeout.D(0), MaxExecTimeout: cfg.Limits.MaxExecTimeout.D(0),
 			Parallel: cfg.Limits.Parallel, MaxOutput: cfg.Limits.MaxOutput},
 	}
-	return &app{panel: panel, cfg: cfg, srv: srv, audit: al, jobs: jm, conn: conn}, nil
+	a := &app{panel: panel, cfg: cfg, srv: srv, audit: al, jobs: jm, conn: conn}
+	if cfg.Audit.Panel {
+		if panel == nil {
+			a.close()
+			return nil, errors.New("audit.panel needs inventory.rdpanel")
+		}
+		sh := &audit.Shipper{Path: cfg.AuditPath(), Logger: log, Send: panelSend(panel)}
+		ctx, cancel := context.WithCancel(context.Background())
+		a.shipStop, a.shipDone = cancel, make(chan struct{})
+		go func() { defer close(a.shipDone); sh.Run(ctx) }()
+	}
+	return a, nil
 }
 
 func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
@@ -309,7 +334,14 @@ func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
 			case me.Role == "admin":
 				mode = "access (the account is an admin: panel rules do not restrict it, only the local rules do)"
 			}
-			fmt.Fprintf(stdout, "panel account: %s, role %s, token scope %s, mode %s\n", me.Username, me.Role, me.Scope, mode)
+			kind := "user"
+			if me.IsService {
+				kind = "service account"
+			}
+			fmt.Fprintf(stdout, "panel account: %s (%s), role %s, token scope %s, mode %s\n", me.Username, kind, me.Role, me.Scope, mode)
+			if !me.IsService && me.Role != "admin" {
+				fmt.Fprintln(stdout, "  note: a service account (no password, no interactive login) suits an agent better: create one in the panel and issue its token with scope connect")
+			}
 			if me.Role == "admin" && !a.panel.Admin {
 				fmt.Fprintln(stdout, "  WARNING: the agent is a panel admin; connection rules never restrict admins. Use a separate non-admin user.")
 				warn++
@@ -359,4 +391,16 @@ func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// panelSend posts journal records to the panel, waiting as it asks on 429.
+func panelSend(p *rdpanel.Provider) func(ctx context.Context, recs []json.RawMessage) error {
+	return func(ctx context.Context, recs []json.RawMessage) error {
+		_, _, err := p.PostAudit(ctx, recs)
+		var se *rdpanel.StatusError
+		if errors.As(err, &se) && se.Status == http.StatusTooManyRequests {
+			return &audit.RetryError{After: max(se.RetryAfter, 10*time.Second), Err: err}
+		}
+		return err
+	}
 }
