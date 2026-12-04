@@ -87,6 +87,7 @@ HTTP-режим: `rdmcp serve --http АДРЕС` отдаёт MCP по `/mcp` (s
 
 Пример конфига: [docs/rdmcp.example.yaml](docs/rdmcp.example.yaml).
 Пошагово для первого запуска: [docs/03-live-run.md](docs/03-live-run.md).
+Руководство администратора: [docs/04-admin-guide.md](docs/04-admin-guide.md).
 
 ```
 rdmcp check --config rdmcp.yaml
