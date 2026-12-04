@@ -106,29 +106,56 @@ func (s *Server) toolExec(ctx context.Context, req *mcp.CallToolRequest, in exec
 	if in.Command == "" && in.Windows == "" && in.Posix == "" {
 		return nil, execOut{}, errors.New("give command, or windows and/or posix")
 	}
-	if s.Exec == nil {
-		return nil, execOut{}, errors.New("devices cannot be reached: no RustDesk server profile is configured (see `rdmcp check`)")
-	}
 	t, err := s.actionTargets(ctx, in.Snapshot, in.Device)
 	if err != nil {
 		return nil, execOut{}, err
 	}
+	return s.runAction(ctx, req, action{
+		tool: "fleet_exec", level: policy.Exec, summary: "exec: " + in.summary(), targets: t,
+		command: in.command,
+		opts: connect.ExecOptions{Timeout: s.Limits.timeout(in.Timeout), Parallel: in.Parallel,
+			Canary: in.Canary, StopOnFail: float64(in.StopPct)},
+		wait: in.Wait,
+	})
+}
 
+// action is a command run on devices through the policy gate.
+type action struct {
+	tool, summary string
+	level         policy.Level
+	runbook       string
+	targets       *actionSet
+	// command gives a device's command, or "" and why it is skipped.
+	command func(d *inventory.Device) (cmd, skip string)
+	opts    connect.ExecOptions
+	// post rewrites the items when the run ends (before the journal).
+	post func(items []report.Item) []report.Item
+	wait *int
+	// extra adds lines to the reply after the report.
+	extra func(job *jobs.Job) string
+}
+
+// runAction authorizes an action, starts it as a job, journals it and
+// waits a while for its results.
+func (s *Server) runAction(ctx context.Context, req *mcp.CallToolRequest, a action) (*mcp.CallToolResult, execOut, error) {
+	if s.Exec == nil {
+		return nil, execOut{}, errors.New("devices cannot be reached: no RustDesk server profile is configured (see `rdmcp check`)")
+	}
+	t := a.targets
 	var devs []inventory.Device
 	var cmds []string
 	denied := t.denied
 	for i := range t.devices {
 		d := &t.devices[i]
-		cmd, why := in.command(d)
+		cmd, why := a.command(d)
 		if cmd == "" {
 			denied = append(denied, policy.Denial{Device: d.ID, Reason: why})
 			continue
 		}
 		devs, cmds = append(devs, *d), append(cmds, cmd)
 	}
-	summary := "exec: " + in.summary()
-	g, ask, err := s.authorize(ctx, req, gate{level: policy.Exec, devices: devs, summary: summary,
-		snapshot: t.snapshot, denied: denied})
+	g, ask, err := s.authorize(ctx, req, gate{level: a.level, runbook: a.runbook, devices: devs,
+		summary: a.summary, snapshot: t.snapshot, denied: denied})
 	if err != nil {
 		return nil, execOut{}, err
 	}
@@ -150,33 +177,39 @@ func (s *Server) toolExec(ctx context.Context, req *mcp.CallToolRequest, in exec
 		}
 	}
 
-	opts := connect.ExecOptions{Timeout: s.Limits.timeout(in.Timeout), Parallel: in.Parallel,
-		Canary: in.Canary, StopOnFail: float64(in.StopPct), MaxOutput: s.Limits.MaxOutput}
+	opts := a.opts
+	if opts.Timeout <= 0 {
+		opts.Timeout = s.Limits.timeout(0)
+	}
 	if opts.Parallel <= 0 {
 		opts.Parallel = s.Limits.Parallel
 	}
-	spec := jobs.Spec{Tool: "fleet_exec", Summary: summary, Selector: t.selector, Snapshot: t.snapshot,
+	opts.MaxOutput = s.Limits.MaxOutput
+	spec := jobs.Spec{Tool: a.tool, Summary: a.summary, Selector: t.selector, Snapshot: t.snapshot,
 		Devices: ids, Names: names}
 	ready := make(chan *jobs.Job, 1)
 	job, err := s.Jobs.Start(spec, func(ctx context.Context, onResult func(int, report.Item)) []report.Item {
 		start := s.now()
 		items := s.Exec.Exec(ctx, runDevs, runCmds, opts, onResult)
-		s.journalResults(req, "fleet_exec", policy.Exec, <-ready, t.snapshot, items, s.now().Sub(start))
+		if a.post != nil {
+			items = a.post(items)
+		}
+		s.journalResults(req, a.tool, a.level, <-ready, t.snapshot, items, s.now().Sub(start))
 		return items
 	})
 	if err != nil {
 		return nil, execOut{}, err
 	}
 	ready <- job
-	if err := s.journal(ctx, req, audit.Record{Targets: ids, Snapshot: t.snapshot, Level: string(policy.Exec),
+	if err := s.journal(ctx, req, audit.Record{Targets: ids, Snapshot: t.snapshot, Level: string(a.level),
 		ApprovedBy: g.approvedBy, Job: job.ID, Reason: g.reason()}); err != nil {
 		job.Cancel()
 		return nil, execOut{}, err
 	}
 
 	wait := 30
-	if in.Wait != nil {
-		wait = max(0, min(*in.Wait, 60))
+	if a.wait != nil {
+		wait = max(0, min(*a.wait, 60))
 	}
 	if wait > 0 {
 		job.Wait(ctx, time.Duration(wait)*time.Second)
@@ -185,12 +218,15 @@ func (s *Server) toolExec(ctx context.Context, req *mcp.CallToolRequest, in exec
 	rep := report.Build(job.Items(), report.Options{Budget: s.ReplyBudget})
 	out.Report = rep
 	var b strings.Builder
-	fmt.Fprintf(&b, "job %s (%s): %s, %d of %d finished\n", job.ID, summary, out.State, out.Finished, out.Total)
+	fmt.Fprintf(&b, "job %s (%s): %s, %d of %d finished\n", job.ID, a.summary, out.State, out.Finished, out.Total)
 	if out.State == jobs.Running {
 		b.WriteString("Still running: call job_results with this job_id (wait_seconds to wait).\n")
 	}
 	writeDenied(&b, g.denied)
 	b.WriteString(rep.Text())
+	if a.extra != nil && out.State != jobs.Running {
+		b.WriteString(a.extra(job))
+	}
 	return text(b.String()), out, nil
 }
 

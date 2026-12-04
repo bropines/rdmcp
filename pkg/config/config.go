@@ -27,6 +27,7 @@ type Config struct {
 	Policy    Policy    `yaml:"policy"`
 	Limits    Limits    `yaml:"limits"`
 	Audit     Audit     `yaml:"audit"`
+	Facts     Facts     `yaml:"facts"`
 	// Saved are named selectors, used as @name.
 	Saved map[string]string `yaml:"saved"`
 
@@ -88,6 +89,11 @@ type Audit struct {
 	Path     string `yaml:"path"`      // default <config dir>/audit.jsonl
 	MaxBytes int64  `yaml:"max_bytes"` // rotation size
 	Keep     int    `yaml:"keep"`
+}
+
+// Facts is where collected facts are kept.
+type Facts struct {
+	Path string `yaml:"path"` // default <config dir>/facts.json
 }
 
 // Duration is a time.Duration written like "90s" or "10m".
@@ -256,4 +262,12 @@ func (c *Config) AuditPath() string {
 		return c.Path(c.Audit.Path)
 	}
 	return c.Path("audit.jsonl")
+}
+
+// FactsPath is the facts file.
+func (c *Config) FactsPath() string {
+	if c.Facts.Path != "" {
+		return c.Path(c.Facts.Path)
+	}
+	return c.Path("facts.json")
 }

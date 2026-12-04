@@ -23,7 +23,7 @@ MCP-сервер, через который ИИ-агент управляет �
 | `pkg/jobs` | Фоновые задачи: прогресс, отмена, аварийная остановка всех |
 | `pkg/config` | `rdmcp.yaml`; секреты в файле запрещены, только `token_file`/`token_env` |
 | `pkg/connect` | Подключение через rdcli: цели из инвентаря, вход клиентским токеном панели, `Exec` на fleet.Run + Pool |
-| `pkg/server` | MCP-инструменты: `fleet_summary`, `fleet_devices`, `device_get`, `targets_resolve`, `job_*`, `fleet_exec` |
+| `pkg/server` | MCP-инструменты: `fleet_summary`, `fleet_devices`, `device_get`, `targets_resolve`, `job_*`, `fleet_exec`, `facts_collect` |
 | `cmd/rdmcp` | Бинарь: `rdmcp serve` (stdio), `rdmcp check` |
 
 Подключение к устройствам идёт через `github.com/bropines/rdcli/pkg` (пока
@@ -39,7 +39,11 @@ elicitation: в протоколе 2026-07-28 это `InputRequests` и повт
 аргументов и того же набора машин. Агент сам ответить не может. Клиент без
 elicitation получает отказ, и в журнал пишется `approval_required`.
 
-Дальше: `facts_collect`, `fleet_push`/`fleet_pull`, оболочки и проброс портов.
+`facts_collect` запускает встроенную пробу только для чтения (диск, память, аптайм,
+ожидание перезагрузки, пользователь, версия ОС). Факты хранятся в `facts.json` и
+работают в селекторах: `fact:disk_free_pct<10`. Для неё хватает `runbook:facts`.
+
+Дальше: `fleet_push`/`fleet_pull`, оболочки и проброс портов.
 
 ## Запуск
 

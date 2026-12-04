@@ -26,8 +26,11 @@ policy:
     - targets: "group:Тест"
       allow: [exec, write]
     - targets: "group:Бухгалтерия"
-      allow: ["runbook:clean-temp", "runbook:restart-1c"]
+      allow: ["runbook:facts", "runbook:clean-temp", "runbook:restart-1c"]
       approve: true
+    # Встроенная проба facts_collect (только чтение) на всех остальных:
+    - targets: "all"
+      allow: ["runbook:facts"]
     # - targets: "all"
     #   allow: [read]
 
@@ -40,6 +43,9 @@ limits:
 
 audit:
   path: audit.jsonl   # относительно папки конфига
+
+facts:
+  path: facts.json    # собранные факты (fact:disk_free_pct<10), относительно папки конфига
 
 saved:
   kassy: "tag:kassa os:windows"

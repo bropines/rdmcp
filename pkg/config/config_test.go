@@ -84,3 +84,18 @@ func TestTokenAndPaths(t *testing.T) {
 		t.Error("empty env accepted")
 	}
 }
+
+// The example in docs stays a valid config.
+func TestExampleParses(t *testing.T) {
+	b, err := os.ReadFile("../../docs/rdmcp.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Policy.Rules) == 0 || c.Facts.Path != "facts.json" {
+		t.Fatalf("example: %+v", c)
+	}
+}

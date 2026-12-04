@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/bropines/rdmcp/pkg/audit"
+	"github.com/bropines/rdmcp/pkg/facts"
 	"github.com/bropines/rdmcp/pkg/inventory"
 	"github.com/bropines/rdmcp/pkg/jobs"
 	"github.com/bropines/rdmcp/pkg/policy"
@@ -36,7 +37,9 @@ type Server struct {
 	// ReplyBudget is the characters of device output in one reply.
 	ReplyBudget int
 	// Exec reaches devices; nil: action tools refuse.
-	Exec   Executor
+	Exec Executor
+	// Facts keeps collected facts (nil: facts_collect refuses).
+	Facts  *facts.Store
 	Limits Limits
 	// Approver asks a human to approve an action and names who did; nil:
 	// MCP elicitation. It must never be answerable by the agent itself.
@@ -92,6 +95,10 @@ func (s *Server) MCP() *mcp.Server {
 		DestructiveHint: ptr(true), OpenWorldHint: ptr(true)},
 		Description: "Run a shell command on one device or on a snapshot's devices (PowerShell on Windows, sh on Linux and macOS; Android and iOS have no terminal). Give windows/posix for per-OS commands. Needs the exec level; many devices or a policy rule ask a human to approve first. Returns aggregated results, or a job_id if still running."},
 		s.toolExec)
+	mcp.AddTool(srv, &mcp.Tool{Name: "facts_collect", Annotations: &mcp.ToolAnnotations{Title: "Collect facts",
+		IdempotentHint: true, OpenWorldHint: ptr(true)},
+		Description: "Run the built-in read-only probe on one device or a snapshot: disk and memory free, uptime, pending reboot, signed-in user, OS version. Facts are kept and usable in selectors as fact:NAME<op>VALUE (fact:disk_free_pct<10) and shown by device_get. Needs runbook:facts or exec."},
+		s.toolFacts)
 	return srv
 }
 
@@ -404,6 +411,7 @@ type deviceIn struct {
 type deviceOut struct {
 	Device inventory.Device `json:"device"`
 	Access policy.Effective `json:"access"`
+	Facts  *deviceFacts     `json:"facts,omitempty"`
 }
 
 func (s *Server) toolDevice(ctx context.Context, req *mcp.CallToolRequest, in deviceIn) (*mcp.CallToolResult, deviceOut, error) {
@@ -418,7 +426,7 @@ func (s *Server) toolDevice(ctx context.Context, req *mcp.CallToolRequest, in de
 	if err := s.journal(ctx, req, audit.Record{Targets: []string{d.ID}}); err != nil {
 		return nil, deviceOut{}, err
 	}
-	return nil, deviceOut{Device: d, Access: s.Policy.EffectiveFor(&d)}, nil
+	return nil, deviceOut{Device: d, Access: s.Policy.EffectiveFor(&d), Facts: s.factsOf(d.ID)}, nil
 }
 
 // findDevice finds one device by ID, alias or hostname (case-insensitive).

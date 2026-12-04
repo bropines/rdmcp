@@ -19,6 +19,8 @@ import (
 type fakeExec struct {
 	mu   sync.Mutex
 	runs map[string]string // device ID → command
+	// output, if set, is what a command prints.
+	output func(d inventory.Device, cmd string) string
 }
 
 func (f *fakeExec) Exec(ctx context.Context, devs []inventory.Device, cmds []string, o connect.ExecOptions,
@@ -26,6 +28,9 @@ func (f *fakeExec) Exec(ctx context.Context, devs []inventory.Device, cmds []str
 	items := make([]report.Item, len(devs))
 	for i, d := range devs {
 		it := report.Item{ID: d.ID, Name: d.Name(), Status: "ok", Output: "ran " + cmds[i] + "\n"}
+		if f.output != nil {
+			it.Output = f.output(d, cmds[i])
+		}
 		if d.Presence.Known && !d.Presence.Online {
 			it = report.Item{ID: d.ID, Name: d.Name(), Status: "offline", Severity: 2, Error: "the device is offline"}
 		} else {

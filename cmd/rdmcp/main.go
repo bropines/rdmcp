@@ -24,6 +24,7 @@ import (
 	"github.com/bropines/rdmcp/pkg/audit"
 	"github.com/bropines/rdmcp/pkg/config"
 	"github.com/bropines/rdmcp/pkg/connect"
+	"github.com/bropines/rdmcp/pkg/facts"
 	"github.com/bropines/rdmcp/pkg/inventory"
 	"github.com/bropines/rdmcp/pkg/inventory/rdpanel"
 	"github.com/bropines/rdmcp/pkg/inventory/rdpro"
@@ -159,7 +160,11 @@ func build(path string, log *slog.Logger) (*app, error) {
 		providers = append(providers, p)
 	}
 
-	res := &targets.Resolver{Saved: func(name string) (string, error) {
+	fs, err := facts.Open(cfg.FactsPath())
+	if err != nil {
+		return nil, fmt.Errorf("facts: %w", err)
+	}
+	res := &targets.Resolver{Facts: fs.Get, Saved: func(name string) (string, error) {
 		if s, ok := cfg.Saved[name]; ok {
 			return s, nil
 		}
@@ -211,6 +216,7 @@ func build(path string, log *slog.Logger) (*app, error) {
 		Logger:      log,
 		ReplyBudget: cfg.Limits.ReplyBudget,
 		Exec:        conn,
+		Facts:       fs,
 		Limits: server.Limits{ExecTimeout: cfg.Limits.ExecTimeout.D(0), MaxExecTimeout: cfg.Limits.MaxExecTimeout.D(0),
 			Parallel: cfg.Limits.Parallel, MaxOutput: cfg.Limits.MaxOutput},
 	}
