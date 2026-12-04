@@ -8,6 +8,7 @@ inventory:
     url: https://panel.example.com
     token_file: ~/.rdmcp/panel.token
     # admin: true   # читать админский инвентарь; правила панели на админа не действуют
+    # proxy: none   # "" — как в HTTPS_PROXY/NO_PROXY; none — напрямую (панель во внутренней сети); или http://хост:порт
   # RustDesk Server Pro: токен консоли с правами Device, Device Group, Address Book (чтение).
   # rdpro:
   #   url: https://rustdesk.example.com:21114

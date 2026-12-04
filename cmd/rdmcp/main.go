@@ -139,7 +139,11 @@ func build(path string, log *slog.Logger) (*app, error) {
 		if err != nil {
 			return nil, fmt.Errorf("inventory.rdpanel: %w", err)
 		}
-		p, err := rdpanel.New(s.URL, tok, nil)
+		hc, err := s.HTTPClient()
+		if err != nil {
+			return nil, fmt.Errorf("inventory.rdpanel: %w", err)
+		}
+		p, err := rdpanel.New(s.URL, tok, hc)
 		if err != nil {
 			return nil, err
 		}
@@ -152,7 +156,11 @@ func build(path string, log *slog.Logger) (*app, error) {
 		if err != nil {
 			return nil, fmt.Errorf("inventory.rdpro: %w", err)
 		}
-		p, err := rdpro.New(s.URL, tok, nil)
+		hc, err := s.HTTPClient()
+		if err != nil {
+			return nil, fmt.Errorf("inventory.rdpro: %w", err)
+		}
+		p, err := rdpro.New(s.URL, tok, hc)
 		if err != nil {
 			return nil, err
 		}

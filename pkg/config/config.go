@@ -51,6 +51,8 @@ type Source struct {
 	// /auth/me/access. The panel's connection rules do not apply to admins,
 	// so the panel layer of the policy is off in this mode.
 	Admin bool `yaml:"admin"`
+	// Proxy: "" follows HTTPS_PROXY/NO_PROXY, "none" goes direct, or a proxy URL.
+	Proxy string `yaml:"proxy"`
 }
 
 // RDCli says how devices are reached: rdcli's config holds the server

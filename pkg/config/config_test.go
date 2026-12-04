@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,5 +98,20 @@ func TestExampleParses(t *testing.T) {
 	}
 	if len(c.Policy.Rules) == 0 || c.Facts.Path != "facts.json" {
 		t.Fatalf("example: %+v", c)
+	}
+}
+
+func TestSourceProxy(t *testing.T) {
+	for _, p := range []string{"", "none", "http://127.0.0.1:2080"} {
+		if _, err := (&Source{Proxy: p}).HTTPClient(); err != nil {
+			t.Errorf("%q: %v", p, err)
+		}
+	}
+	c, _ := (&Source{Proxy: "none"}).HTTPClient()
+	if c.Transport.(*http.Transport).Proxy != nil {
+		t.Error("none kept a proxy")
+	}
+	if _, err := (&Source{Proxy: "127.0.0.1"}).HTTPClient(); err == nil {
+		t.Error("bad proxy accepted")
 	}
 }
