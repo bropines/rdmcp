@@ -162,3 +162,15 @@ func TestPanelLayer(t *testing.T) {
 		t.Fatalf("unknown effective %+v", e)
 	}
 }
+
+func TestPanelRemoteView(t *testing.T) {
+	d := inventory.Device{ID: "1", Access: &inventory.Access{Capabilities: map[string]bool{}}}
+	g, _ := PanelLayer{}.Grants(&d)
+	if !g.Has(Screen) {
+		t.Fatal("listed device without remote_view: no screen")
+	}
+	d.Access.Capabilities["remote_view"] = false
+	if g, _ = (PanelLayer{}).Grants(&d); g.Has(Screen) {
+		t.Fatal("remote_view false still grants screen")
+	}
+}

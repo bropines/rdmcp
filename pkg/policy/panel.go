@@ -21,6 +21,12 @@ func (PanelLayer) Grants(d *inventory.Device) (Grants, bool) {
 	}
 	g := Grants{levels: map[Level]bool{Read: true, Screen: true}}
 	c := d.Access.Capabilities
+	// me/access is computed for the remote desktop session, which no role
+	// can forbid today (rdpanel, 04.12.2026). A future remote_view flag set
+	// to false takes screen away.
+	if v, ok := c["remote_view"]; ok && !v {
+		delete(g.levels, Screen)
+	}
 	if c["terminal"] {
 		g.levels[Exec] = true
 	}

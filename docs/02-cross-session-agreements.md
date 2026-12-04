@@ -72,6 +72,11 @@ crypto, pb, files, forward, api, config, term и **testpeer**. testpeer — фе
   admin `/devices`, поэтому временно требует агента-админа;
 - `pkg/policy.Remote` строится из `capabilities` в ответе `me/access`;
 - RustDesk Pro серверного слоя не даёт, там решает только локальная политика.
+- **Просмотр экрана (04.12.2026).** `me/access` считается для обычной remote-сессии, и роль
+  запретить её не может: `connTypeDenied` режет только файлы, tcp_tunneling и терминал. Поэтому
+  уровень `screen` даётся на любое устройство из списка. Если в ролях появится переключатель
+  remote desktop, панель сначала добавит в capabilities флаг `remote_view`; при
+  `remote_view: false` RdMCP уже сейчас снимает `screen`.
 
 ## rdweb
 
