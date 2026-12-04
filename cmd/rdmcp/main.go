@@ -370,7 +370,7 @@ func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "  access causes: %v\n", causes)
 		}
 		if causes["no_rules"] > 0 {
-			fmt.Fprintln(stdout, "  NOTE: the panel has no connection rules yet: a non-admin account reaches a device only with its password. Add a rule for this account in the panel.")
+			fmt.Fprintln(stdout, "  NOTE: the panel has no connection rules: every account may connect, but a non-admin one still needs the device password from an address book it can read (share a book with the passwords to this account).")
 		}
 		if a.cfg.Inventory.RDPro != nil && !a.panel.Admin {
 			fmt.Fprintln(stdout, "  NOTE: RustDesk Pro devices carry no panel access; the panel layer denies actions on them")
