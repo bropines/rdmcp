@@ -237,3 +237,14 @@ func TestPanelApprovalSurvivesRestart(t *testing.T) {
 		t.Errorf("pending file left after use: %v", err)
 	}
 }
+
+// RD Panel parses the summary for display: keep its first line stable
+// ("An AI agent asks to run on N device(s), access level L:"), and tell
+// the panel when it changes.
+func TestApprovalSummaryFormat(t *testing.T) {
+	a := approval{summary: "exec: whoami", level: policy.Exec, devices: []string{"kassa-1", "kassa-2"}, why: []string{"r1"}}
+	want := "An AI agent asks to run on 2 device(s), access level exec:\n\n  exec: whoami\n\nDevices: kassa-1, kassa-2\nApproval needed because: r1"
+	if got := a.message(); got != want {
+		t.Fatalf("summary format changed:\n%s", got)
+	}
+}

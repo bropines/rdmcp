@@ -171,6 +171,8 @@ type approval struct {
 	window  bool     // an access window is needed: only the panel can open one
 }
 
+// message is the text a human approves. RD Panel parses its format for
+// display (TestApprovalSummaryFormat): tell the panel before changing it.
 func (a approval) message() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "An AI agent asks to run on %d device(s), access level %s:\n\n  %s\n\n", len(a.devices), a.level, a.summary)
