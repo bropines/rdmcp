@@ -92,6 +92,7 @@ HTTP-режим: `rdmcp serve --http АДРЕС` отдаёт MCP по `/mcp` (s
 ```
 rdmcp check --config rdmcp.yaml
 claude mcp add rdmcp -- rdmcp serve --config /path/to/rdmcp.yaml
+rdmcp watch --once        # факты и проверки парка, отчёт в watch/latest.md
 ```
 
 ## Разработка

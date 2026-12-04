@@ -31,6 +31,7 @@ type Config struct {
 	Runbooks  Runbooks  `yaml:"runbooks"`
 	Files     Files     `yaml:"files"`
 	HTTP      HTTP      `yaml:"http"`
+	Watch     Watch     `yaml:"watch"`
 	// Saved are named selectors, used as @name.
 	Saved map[string]string `yaml:"saved"`
 
@@ -113,6 +114,21 @@ type Audit struct {
 // Facts is where collected facts are kept.
 type Facts struct {
 	Path string `yaml:"path"` // default <config dir>/facts.json
+}
+
+// Watch is rdmcp watch: facts on a schedule and checks written as selectors.
+type Watch struct {
+	Targets string       `yaml:"targets"` // default all
+	Every   Duration     `yaml:"every"`   // default 6h
+	Webhook string       `yaml:"webhook"` // POST the report as JSON when a check matched
+	Dir     string       `yaml:"dir"`     // default <config dir>/watch
+	Checks  []WatchCheck `yaml:"checks"`  // default: the built-in checks
+}
+
+// WatchCheck is one check: a name and a selector.
+type WatchCheck struct {
+	Name     string `yaml:"name"`
+	Selector string `yaml:"selector"`
 }
 
 // HTTP is the HTTP mode (rdmcp serve --http ADDR): MCP over streamable HTTP for
@@ -379,4 +395,12 @@ func (c *Config) Maintenance(text, outside string) (policy.Windows, bool, error)
 	}
 	w, err := policy.ParseWindows(text, loc)
 	return w, deny, err
+}
+
+// WatchDir is where watch reports are written.
+func (c *Config) WatchDir() string {
+	if c.Watch.Dir != "" {
+		return c.Path(c.Watch.Dir)
+	}
+	return filepath.Join(c.dir, "watch")
 }

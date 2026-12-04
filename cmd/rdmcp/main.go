@@ -51,6 +51,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("rdmcp "+cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	cfgPath := fs.String("config", "", "config file (default $RDMCP_CONFIG or <user config dir>/rdmcp/rdmcp.yaml)")
+	once := fs.Bool("once", false, "watch: run once, print the report and exit")
+	every := fs.Duration("every", 0, "watch: interval (default watch.every or 6h)")
 	httpAddr := fs.String("http", "", "serve: MCP over HTTP on this address (e.g. 127.0.0.1:8765) instead of stdio")
 	switch cmd {
 	case "token":
@@ -65,7 +67,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "help", "--help", "-h":
 		usage(stdout)
 		return 0
-	case "serve", "check":
+	case "serve", "check", "watch":
 	default:
 		fmt.Fprintf(stderr, "rdmcp: unknown command %q\n", cmd)
 		usage(stderr)
@@ -89,6 +91,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch cmd {
 	case "check":
 		return check(ctx, app, stdout, stderr)
+	case "watch":
+		return watchCmd(ctx, app, *once, *every, log, stdout, stderr)
 	default:
 		if *httpAddr != "" {
 			return serveHTTP(ctx, app, *httpAddr, log, stderr)
@@ -112,6 +116,7 @@ usage:
   rdmcp token add|remove NAME   make or revoke a token for the HTTP mode
   rdmcp service install --http ADDR | uninstall | status   Windows service (opt-in)
   rdmcp check [--config FILE]   check the config and the inventory, print a summary
+  rdmcp watch [--once] [--every 6h]   collect facts on a schedule and report what needs a look (read only)
   rdmcp version
 `)
 }
@@ -261,6 +266,7 @@ func build(path string, log *slog.Logger) (*app, error) {
 		Facts:       fs,
 		Runbooks:    rbs,
 		Files:       server.Files{Outbox: outbox, Inbox: inbox},
+		WatchDir:    cfg.WatchDir(),
 		Limits: server.Limits{ExecTimeout: cfg.Limits.ExecTimeout.D(0), MaxExecTimeout: cfg.Limits.MaxExecTimeout.D(0),
 			Parallel: cfg.Limits.Parallel, MaxOutput: cfg.Limits.MaxOutput},
 	}

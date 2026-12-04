@@ -44,6 +44,7 @@ RdMCP — MCP-сервер. Через него AI-агент (Claude Code, Clau
 | `device_list_dir`, `device_read_file`, `fleet_push`, `fleet_pull` | write | файлы |
 | `device_forward_open` / `_list` / `_close` | forward | туннель к порту устройства или его сети |
 | `job_list`, `job_results`, `job_cancel` | read | долгие задания |
+| `watch_report` | read | последний отчёт `rdmcp watch` |
 
 Селекторы: `group:"Бухгалтерия" os:windows online`, `tag:kassa,sklad -id:123`,
 `version:<1.4`, `seen:>7d`, `fact:disk_free_pct<10`, `@сохранённый`, `all`.
@@ -101,6 +102,20 @@ Claude Code показывает форму подтверждения, и от�
   Другие локальные файлы, например ваши ключи, агент на устройства не отправит.
 - `fleet_pull` складывает скачанное в `files/inbox/<время>/<ID>/`.
 - `device_read_file` возвращает текстовые файлы до 256 КБ.
+
+## Наблюдение (`rdmcp watch`)
+
+`rdmcp watch` периодически (`watch.every`, по умолчанию 6 ч; `--once` для одного прогона)
+собирает факты с машин в сети и проверяет правила-селекторы: мало места, мало памяти, ждёт
+перезагрузки, давно не перезагружалась, давно офлайн, старый RustDesk. Свои правила задаются в
+`watch.checks`. Команда только читает. Факты собираются только там, где политика разрешает
+`runbook:facts`. Прогон пишется в журнал от имени `rdmcp watch`.
+
+- Отчёт лежит в `watch/latest.md` и `latest.json`, агент читает его инструментом `watch_report`.
+- Если задан `watch.webhook` и правило что-то нашло, отчёт уходит туда POST-запросом (JSON с
+  полем `text` в Markdown).
+- Запуск по расписанию: планировщик Windows, cron или systemd timer с `rdmcp watch --once`,
+  либо `rdmcp watch` как постоянный процесс.
 
 ## Журнал
 

@@ -42,7 +42,9 @@ func (f *fakeExec) Exec(ctx context.Context, devs []inventory.Device, cmds []str
 			f.mu.Unlock()
 		}
 		items[i] = it
-		onResult(i, it)
+		if onResult != nil {
+			onResult(i, it)
+		}
 	}
 	return items
 }

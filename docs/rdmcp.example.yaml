@@ -79,5 +79,18 @@ files:
 runbooks:
   dir: runbooks       # относительно папки конфига
 
+# rdmcp watch: раз в every собирает факты (только чтение, на машинах, где разрешён runbook:facts)
+# и проверяет правила-селекторы. Отчёт: watch/latest.md и latest.json, инструмент watch_report.
+# Если правило что-то нашло и задан webhook, туда уходит POST {"event":"rdmcp.watch","text",...}.
+# Без checks действуют встроенные: диск <10%, память <5%, ждёт перезагрузки, аптайм >14 дней,
+# офлайн >3 дней, RustDesk старше 1.3.
+# watch:
+#   targets: all
+#   every: 6h
+#   webhook: https://example.com/hook
+#   checks:
+#     - name: "кассы без перезагрузки неделю"
+#       selector: "tag:kassa fact:uptime_hours>168"
+
 saved:
   kassy: "tag:kassa os:windows"

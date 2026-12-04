@@ -49,6 +49,8 @@ type Server struct {
 	Files Files
 	// Forwarder opens port forwardings; nil: Exec, when it can.
 	Forwarder Forwarder
+	// WatchDir holds the watch reports (watch_report reads latest.json).
+	WatchDir string
 	// Runbooks are the named scripts runbook_run may run.
 	Runbooks runbook.Set
 	Limits   Limits
@@ -138,6 +140,9 @@ func (s *Server) MCP() *mcp.Server {
 		Description: "Open port forwardings and when they close."}, s.toolForwardList)
 	mcp.AddTool(srv, &mcp.Tool{Name: "device_forward_close", Annotations: &mcp.ToolAnnotations{Title: "Close a port forwarding",
 		IdempotentHint: true}, Description: "Close a port forwarding now."}, s.toolForwardClose)
+	mcp.AddTool(srv, &mcp.Tool{Name: "watch_report", Annotations: ro("Fleet watch report"),
+		Description: "The latest report of rdmcp watch: which devices have a full disk, a pending reboot, long uptime, long offline or an old RustDesk. Start here when asked what needs attention."},
+		s.toolWatchReport)
 	mcp.AddTool(srv, &mcp.Tool{Name: "runbook_list", Annotations: ro("List runbooks"),
 		Description: "The runbooks: named, reviewed scripts with typed parameters. Prefer them to fleet_exec: a policy may grant runbook:NAME where it grants no exec."},
 		s.toolRunbookList)
