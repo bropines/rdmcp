@@ -104,3 +104,7 @@ go vet ./... && go test ./...
 ```
 
 Go 1.27. Зависимости: rdcli, MCP go-sdk, go.yaml.in/yaml/v3.
+
+## Лицензия
+
+MIT, см. [LICENSE](LICENSE).
