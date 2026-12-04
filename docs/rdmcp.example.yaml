@@ -24,7 +24,7 @@ policy:
   # Первое совпавшее правило решает. Нет совпадения — только чтение.
   rules:
     - targets: "group:Тест"
-      allow: [exec, write]
+      allow: [exec, write, screen]
     - targets: "group:Бухгалтерия"
       allow: ["runbook:facts", "runbook:clean-temp", "runbook:restart-1c"]
       approve: true

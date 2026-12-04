@@ -28,6 +28,9 @@ const (
 	// Read: inventory, facts from built-in read-only probes, listing and
 	// reading files.
 	Read Level = "read"
+	// Screen: see the device's screen (screenshots). Kept apart from Read:
+	// a screen shows whatever the person at the device is working on.
+	Screen Level = "screen"
 	// Runbook: run only approved runbooks (named, reviewed scripts).
 	Runbook Level = "runbook"
 	// Exec: arbitrary commands and shells. Implies Runbook.
@@ -42,7 +45,7 @@ const (
 )
 
 // Levels lists every level in display order.
-var Levels = []Level{Read, Runbook, Exec, Write, Forward, Dangerous}
+var Levels = []Level{Read, Screen, Runbook, Exec, Write, Forward, Dangerous}
 
 // ParseLevel parses a level name; "all" is not a level (see ParseGrants).
 func ParseLevel(s string) (Level, error) {

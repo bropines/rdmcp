@@ -6,11 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/bropines/rdcli/pkg/config"
 	"github.com/bropines/rdcli/pkg/rdclient"
 	"github.com/bropines/rdcli/pkg/testpeer"
 
 	"github.com/bropines/rdmcp/pkg/connect"
+	"github.com/bropines/rdmcp/pkg/policy"
 )
 
 // fleet_exec end to end: the panel inventory, the policy, an approval, and
@@ -55,6 +58,41 @@ func TestExecEndToEnd(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(auditPath)
 	if !strings.Contains(string(raw), `"approved_by":"test:operator"`) || !strings.Contains(string(raw), `"status":"offline"`) {
+		t.Errorf("audit:\n%s", raw)
+	}
+}
+
+func TestScreenshotEndToEnd(t *testing.T) {
+	peer := testpeer.Start(t, testpeer.Options{PeerID: "100", Password: "pw"})
+	store := config.OpenMemory(&config.Config{
+		Servers:       map[string]*config.Server{"test": {IDServer: peer.IDServer(), Key: peer.Key}},
+		DefaultServer: "test",
+	})
+	conn := connect.New(store, "", nil, connect.Options{})
+	conn.Client.Secrets = rdclient.StaticPassword("pw")
+	t.Cleanup(func() { conn.Close() })
+
+	// exec does not include screen.
+	cs, _ := dialWith(t, func(s *Server) { s.Exec = conn }, nil)
+	if msg := callErr(t, cs, "device_screenshot", map[string]any{"device": "kassa-1"}); !strings.Contains(msg, "none of the 1") {
+		t.Fatalf("without screen: %s", msg)
+	}
+
+	cs, auditPath := dialWith(t, func(s *Server) {
+		s.Exec = conn
+		g, _ := policy.ParseGrants("screen")
+		s.Policy.Rules[0].Grants = g
+	}, nil)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "device_screenshot", Arguments: map[string]any{"device": "kassa-1"}})
+	if err != nil || res.IsError {
+		t.Fatalf("screenshot: %v %+v", err, res)
+	}
+	img, ok := res.Content[1].(*mcp.ImageContent)
+	if !ok || img.MIMEType != "image/png" || string(img.Data[1:4]) != "PNG" {
+		t.Fatalf("content %+v", res.Content)
+	}
+	raw, _ := os.ReadFile(auditPath)
+	if !strings.Contains(string(raw), `"level":"screen"`) || !strings.Contains(string(raw), `"output_sha256"`) {
 		t.Errorf("audit:\n%s", raw)
 	}
 }

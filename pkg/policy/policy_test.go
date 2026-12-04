@@ -155,7 +155,7 @@ func TestPanelLayer(t *testing.T) {
 	if len(d.Allowed) != 1 || d.Allowed[0] != "2" {
 		t.Fatalf("write: %+v", d)
 	}
-	if e := p.EffectiveFor(&term); len(e.Levels) != 3 || !e.Remote { // read, runbook, exec
+	if e := p.EffectiveFor(&term); len(e.Levels) != 4 || !e.Remote { // read, screen, runbook, exec
 		t.Fatalf("effective %+v", e)
 	}
 	if e := p.EffectiveFor(&unknown); !e.RemoteDenied || len(e.Levels) != 0 {

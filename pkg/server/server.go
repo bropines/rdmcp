@@ -39,7 +39,9 @@ type Server struct {
 	// Exec reaches devices; nil: action tools refuse.
 	Exec Executor
 	// Facts keeps collected facts (nil: facts_collect refuses).
-	Facts  *facts.Store
+	Facts *facts.Store
+	// Screen takes screenshots; nil: Exec, when it can.
+	Screen Screener
 	Limits Limits
 	// Approver asks a human to approve an action and names who did; nil:
 	// MCP elicitation. It must never be answerable by the agent itself.
@@ -99,6 +101,10 @@ func (s *Server) MCP() *mcp.Server {
 		IdempotentHint: true, OpenWorldHint: ptr(true)},
 		Description: "Run the built-in read-only probe on one device or a snapshot: disk and memory free, uptime, pending reboot, signed-in user, OS version. Facts are kept and usable in selectors as fact:NAME<op>VALUE (fact:disk_free_pct<10) and shown by device_get. Needs runbook:facts or exec."},
 		s.toolFacts)
+	mcp.AddTool(srv, &mcp.Tool{Name: "device_screenshot", Annotations: &mcp.ToolAnnotations{Title: "Screenshot",
+		ReadOnlyHint: true, OpenWorldHint: ptr(true)},
+		Description: "A PNG of one device's screen, taken by the device through a view-only session (no input, no clipboard, no files). Needs the screen level; the person at the device sees a connection. RustDesk 1.5.3+; iOS cannot be viewed."},
+		s.toolScreenshot)
 	return srv
 }
 

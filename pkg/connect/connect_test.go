@@ -87,3 +87,24 @@ func TestExec(t *testing.T) {
 		}
 	}
 }
+
+func TestScreenshot(t *testing.T) {
+	_, st := setup(t, testpeer.Options{})
+	c := New(st, "", nil, Options{})
+	c.Client.Secrets = rdclient.StaticPassword("pw")
+	defer c.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	png, err := c.Screenshot(ctx, inventory.Device{ID: "123456789"}, -1)
+	if err != nil || len(png) < 8 || string(png[1:4]) != "PNG" {
+		t.Fatalf("screenshot %d bytes, %v", len(png), err)
+	}
+
+	_, st2 := setup(t, testpeer.Options{ScreenshotError: "no display"})
+	c2 := New(st2, "", nil, Options{})
+	c2.Client.Secrets = rdclient.StaticPassword("pw")
+	defer c2.Close()
+	if _, err := c2.Screenshot(ctx, inventory.Device{ID: "123456789"}, 0); err == nil {
+		t.Fatal("device error not reported")
+	}
+}

@@ -140,3 +140,19 @@ func Online(devs []inventory.Device) map[string]bool {
 
 // Close closes every pooled session.
 func (c *Connector) Close() error { return c.Pool.Close() }
+
+// Screenshot has the device take a PNG of a display (display < 0: the
+// first one shown), through a view-only remote session.
+func (c *Connector) Screenshot(ctx context.Context, d inventory.Device, display int) ([]byte, error) {
+	ts, err := c.Targets(ctx, []inventory.Device{d})
+	if err != nil {
+		return nil, err
+	}
+	if c.Limiter != nil {
+		if err := c.Limiter.Acquire(ctx); err != nil {
+			return nil, err
+		}
+		defer c.Limiter.Release()
+	}
+	return c.Client.Screenshot(ctx, ts[0], display)
+}

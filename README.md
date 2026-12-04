@@ -23,7 +23,7 @@ MCP-сервер, через который ИИ-агент управляет �
 | `pkg/jobs` | Фоновые задачи: прогресс, отмена, аварийная остановка всех |
 | `pkg/config` | `rdmcp.yaml`; секреты в файле запрещены, только `token_file`/`token_env` |
 | `pkg/connect` | Подключение через rdcli: цели из инвентаря, вход клиентским токеном панели, `Exec` на fleet.Run + Pool |
-| `pkg/server` | MCP-инструменты: `fleet_summary`, `fleet_devices`, `device_get`, `targets_resolve`, `job_*`, `fleet_exec`, `facts_collect` |
+| `pkg/server` | MCP-инструменты: `fleet_summary`, `fleet_devices`, `device_get`, `targets_resolve`, `job_*`, `fleet_exec`, `facts_collect`, `device_screenshot` |
 | `cmd/rdmcp` | Бинарь: `rdmcp serve` (stdio), `rdmcp check` |
 
 Подключение к устройствам идёт через `github.com/bropines/rdcli/pkg` (пока
@@ -43,7 +43,12 @@ elicitation получает отказ, и в журнал пишется `appr
 ожидание перезагрузки, пользователь, версия ОС). Факты хранятся в `facts.json` и
 работают в селекторах: `fact:disk_free_pct<10`. Для неё хватает `runbook:facts`.
 
-Дальше: `fleet_push`/`fleet_pull`, оболочки и проброс портов.
+`device_screenshot` возвращает PNG экрана одного устройства. Снимок делает само
+устройство в сессии «только смотреть» (RustDesk 1.5.3+). Для него нужен отдельный
+уровень `screen`: `exec` его не включает, потому что экран показывает, над чем
+работает человек.
+
+&
 
 ## Запуск
 

@@ -7,7 +7,8 @@ import "github.com/bropines/rdmcp/pkg/inventory"
 //
 // The panel sees connection types, not what happens inside the encrypted
 // session, so its grants are classes: a device listed at all grants read;
-// the role's terminal grants exec (and runbooks); file_transfer grants
+// a remote session, which every listed device allows, grants screen; the
+// role's terminal grants exec (and runbooks); file_transfer grants
 // write; tcp_tunneling grants forward; restart grants dangerous. Finer
 // splits (a runbook or any command, reading or writing a file) are the local
 // policy's. A device the panel did not report is denied.
@@ -18,7 +19,7 @@ func (PanelLayer) Grants(d *inventory.Device) (Grants, bool) {
 	if d.Access == nil {
 		return Grants{}, false
 	}
-	g := Grants{levels: map[Level]bool{Read: true}}
+	g := Grants{levels: map[Level]bool{Read: true, Screen: true}}
 	c := d.Access.Capabilities
 	if c["terminal"] {
 		g.levels[Exec] = true
