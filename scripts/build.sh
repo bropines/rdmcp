@@ -17,7 +17,7 @@ for target in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 d
     -ldflags "-s -w -X main.Version=$version" \
     -o "$out/rdmcp-$os-$arch$ext" ./cmd/rdmcp
 done
-cp README.md docs/rdmcp.example.yaml docs/04-admin-guide.md "$out/"
+cp README.md CHANGELOG.md docs/rdmcp.example.yaml docs/04-admin-guide.md "$out/"
 (cd "$out" && sha256sum rdmcp-* > SHA256SUMS)
 echo "done: $out"
 ls -l "$out"
