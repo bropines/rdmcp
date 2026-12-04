@@ -1,0 +1,60 @@
+package server
+
+import (
+	"context"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/bropines/rdcli/pkg/config"
+	"github.com/bropines/rdcli/pkg/rdclient"
+	"github.com/bropines/rdcli/pkg/testpeer"
+
+	"github.com/bropines/rdmcp/pkg/connect"
+)
+
+// fleet_exec end to end: the panel inventory, the policy, an approval, and
+// commands run through rdcli on a fake RustDesk server.
+func TestExecEndToEnd(t *testing.T) {
+	peer := testpeer.Start(t, testpeer.Options{PeerID: "100", Password: "pw", Devices: []string{"200"}, OfflineIDs: []string{"101"}})
+	store := config.OpenMemory(&config.Config{
+		Servers:       map[string]*config.Server{"test": {IDServer: peer.IDServer(), Key: peer.Key}},
+		DefaultServer: "test",
+	})
+	conn := connect.New(store, "", nil, connect.Options{})
+	conn.Client.Secrets = rdclient.StaticPassword("pw")
+	t.Cleanup(func() { conn.Close() })
+
+	cs, auditPath := dialWith(t, func(s *Server) {
+		s.Exec = conn
+		s.Approver = func(context.Context, string) (string, error) { return "test:operator", nil }
+	}, nil)
+	_, snap := call(t, cs, "targets_resolve", map[string]any{"targets": []string{"group:Тест,Серверы"}})
+	txt, out := call(t, cs, "fleet_exec", map[string]any{"snapshot_id": snap["snapshot_id"], "command": "echo hello", "wait_seconds": 30})
+	if out["state"] != "done" {
+		t.Fatalf("not done:\n%s", txt)
+	}
+	// kassa-1 runs, kassa-2 is offline (not dialled), srv has no exec grant.
+	for _, want := range []string{"1 ok", "1 offline", "Skipped 1", "hello"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("reply lacks %q:\n%s", want, txt)
+		}
+	}
+	for _, id := range peer.DialedIDs {
+		if id == "101" || id == "200" {
+			t.Errorf("dialled %s", id)
+		}
+	}
+	if len(peer.Commands) != 1 || peer.Commands[0] != "echo hello" {
+		t.Errorf("commands on the device: %q", peer.Commands)
+	}
+
+	_, res := call(t, cs, "job_results", map[string]any{"job_id": out["job_id"], "device": "kassa-1"})
+	if res["output"] != "hello\n" {
+		t.Errorf("kassa-1 output %q", res["output"])
+	}
+	raw, _ := os.ReadFile(auditPath)
+	if !strings.Contains(string(raw), `"approved_by":"test:operator"`) || !strings.Contains(string(raw), `"status":"offline"`) {
+		t.Errorf("audit:\n%s", raw)
+	}
+}
