@@ -26,8 +26,8 @@ MCP-сервер, через который ИИ-агент управляет �
 | `pkg/server` | MCP-инструменты: `fleet_summary`, `fleet_devices`, `device_get`, `targets_resolve`, `job_*`, `fleet_exec`, `facts_collect`, `device_screenshot` |
 | `cmd/rdmcp` | Бинарь: `rdmcp serve` (stdio), `rdmcp check` |
 
-Подключение к устройствам идёт через `github.com/bropines/rdcli/pkg` (пока
-через `replace ../rdcli`, пока rdcli не опубликован). Сервер (rendezvous, relay,
+Подключение к устройствам идёт через `github.com/bropines/rdcli/pkg` (версия закреплена
+коммитом в go.mod; для разработки вместе с rdcli — `go work use ../rdcli`). Сервер (rendezvous, relay,
 ключ) берётся из профиля rdcli (`rdcli server import`). С панелью агент входит
 клиентским токеном своей учётки, поэтому hbbs применяет к нему правила панели, а
 пароли устройств приходят из адресных книг, которые эта учётка видит.

@@ -2,12 +2,8 @@ module github.com/bropines/rdmcp
 
 go 1.27.0
 
-// Until rdcli publishes pkg/ (its stage A is local, not pushed yet), build
-// against the sibling checkout. Drop this before the first release.
-replace github.com/bropines/rdcli => ../rdcli
-
 require (
-	github.com/bropines/rdcli v0.0.0-00010101000000-000000000000
+	github.com/bropines/rdcli v0.0.0-20261203235707-b74839f95b74
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	go.yaml.in/yaml/v3 v3.0.5
 )
