@@ -26,6 +26,12 @@ policy:
   # столько времени (Windows, macOS). Иначе устройство пропускается со статусом busy;
   # force: true выполняет всё равно, но только с одобрения человека. Без ключа выключен.
   polite: 10m
+  # Окна обслуживания: команды, ранбуки (кроме читающих) и загрузка файлов идут только внутри.
+  # Вне окна: approve (по умолчанию) — с одобрения человека, deny — отказ. Можно задать в правиле.
+  # Дни: Mon..Sun или пн..вс, диапазоны через "-", списки через ","; ночь переходит на следующий день.
+  # maintenance: "Mon-Fri 20:00-07:00; Sat,Sun 00:00-24:00"
+  # outside_maintenance: approve
+  # timezone: Europe/Moscow
   # Первое совпавшее правило решает. Нет совпадения — только чтение.
   rules:
     - targets: "group:Тест"
@@ -34,6 +40,8 @@ policy:
       allow: ["runbook:facts", "runbook:clean-temp", "runbook:restart-1c"]
       approve: true
       polite: 30m   # бухгалтерия: ждём дольше; "off" выключает для правила
+      maintenance: "Mon-Fri 19:00-08:00"   # 1С не трогаем в рабочее время
+      outside_maintenance: deny
     # Встроенная проба facts_collect (только чтение) на всех остальных:
     - targets: "all"
       allow: ["runbook:facts"]

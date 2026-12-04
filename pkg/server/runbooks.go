@@ -113,7 +113,7 @@ func (s *Server) toolRunbookRun(ctx context.Context, req *mcp.CallToolRequest, i
 		},
 		opts: connect.ExecOptions{Timeout: r.TimeoutOr(s.Limits.timeout(0)), Parallel: in.Parallel,
 			Canary: in.Canary, StopOnFail: float64(in.StopPct)},
-		wait: in.Wait, force: in.Force, noPolite: r.ReadOnly, why: why,
+		wait: in.Wait, force: in.Force, noPolite: r.ReadOnly, changes: !r.ReadOnly, why: why,
 	})
 }
 

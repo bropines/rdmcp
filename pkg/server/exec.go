@@ -116,7 +116,7 @@ func (s *Server) toolExec(ctx context.Context, req *mcp.CallToolRequest, in exec
 		command: in.command,
 		opts: connect.ExecOptions{Timeout: s.Limits.timeout(in.Timeout), Parallel: in.Parallel,
 			Canary: in.Canary, StopOnFail: float64(in.StopPct)},
-		wait: in.Wait, force: in.Force,
+		wait: in.Wait, force: in.Force, changes: true,
 	})
 }
 
@@ -136,6 +136,8 @@ type action struct {
 	force bool
 	// noPolite: the action only reads; polite mode guards changes.
 	noPolite bool
+	// changes: the action changes devices; maintenance windows apply.
+	changes bool
 	// why: reasons a human must approve, whatever the policy says.
 	why []string
 	// run replaces Exec (file transfers); command then only says which
@@ -172,6 +174,9 @@ func (s *Server) runAction(ctx context.Context, req *mcp.CallToolRequest, a acti
 		}
 		devs, cmds = append(devs, *d), append(cmds, cmd)
 	}
+	devs, cmds, mdenied, mwhy := s.maintenance(a, devs, cmds)
+	denied = append(denied, mdenied...)
+	a.why = append(a.why, mwhy...)
 	g, ask, err := s.authorize(ctx, req, gate{level: a.level, runbook: a.runbook, devices: devs,
 		summary: a.summary, snapshot: t.snapshot, denied: denied, why: append(a.forceWhy(s.Policy, devs), a.why...)})
 	if err != nil {

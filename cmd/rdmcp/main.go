@@ -208,6 +208,7 @@ func build(path string, log *slog.Logger) (*app, error) {
 	}}
 	pol := &policy.Policy{MaxTargetsWithoutApproval: cfg.Policy.MaxTargetsWithoutApproval,
 		Polite: max(time.Duration(cfg.Policy.Polite), 0)}
+	pol.Maintenance, pol.OutsideDeny, _ = cfg.Maintenance(cfg.Policy.Maintenance, cfg.Policy.OutsideMaintenance)
 	if panel != nil && !panel.Admin {
 		// The panel reports what its rules let the agent do: the second layer.
 		pol.Remote = policy.PanelLayer{}
@@ -218,8 +219,9 @@ func build(path string, log *slog.Logger) (*app, error) {
 			return nil, fmt.Errorf("policy.rules[%d].targets: %w", i, err)
 		}
 		g, _ := policy.ParseGrants(r.Allow...)
+		mw, mdeny, _ := cfg.Maintenance(r.Maintenance, r.OutsideMaintenance)
 		pol.Rules = append(pol.Rules, policy.Rule{Selector: r.Targets, Match: policy.MatcherFunc(m),
-			Grants: g, AlwaysApprove: r.Approve, Polite: time.Duration(r.Polite)})
+			Grants: g, AlwaysApprove: r.Approve, Polite: time.Duration(r.Polite), Maintenance: mw, OutsideDeny: mdeny})
 	}
 
 	al, err := audit.Open(cfg.AuditPath(), audit.Options{MaxBytes: cfg.Audit.MaxBytes, Keep: cfg.Audit.Keep})

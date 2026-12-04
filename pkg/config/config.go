@@ -71,7 +71,13 @@ type Policy struct {
 	// Polite: commands run only when nobody touched the device for this long
 	// (polite mode, Windows and macOS). Unset: off.
 	Polite Duration `yaml:"polite"`
-	Rules  []Rule   `yaml:"rules"`
+	// Maintenance: "Mon-Fri 20:00-07:00; Sat,Sun 00:00-24:00": changes run only
+	// inside. OutsideMaintenance: approve (default) or deny. Timezone: IANA
+	// name for the windows (default the machine's).
+	Maintenance        string `yaml:"maintenance"`
+	OutsideMaintenance string `yaml:"outside_maintenance"`
+	Timezone           string `yaml:"timezone"`
+	Rules              []Rule `yaml:"rules"`
 }
 
 // Rule grants levels on the devices its selector matches; first match wins.
@@ -81,6 +87,9 @@ type Rule struct {
 	Approve bool     `yaml:"approve"` // always ask a human for non-read actions here
 	// Polite overrides policy.polite on these devices ("off" turns it off).
 	Polite Duration `yaml:"polite"`
+	// Maintenance and OutsideMaintenance override the policy's on these devices.
+	Maintenance        string `yaml:"maintenance"`
+	OutsideMaintenance string `yaml:"outside_maintenance"`
 }
 
 // Limits bound fan-outs.
@@ -241,6 +250,14 @@ func (c *Config) validate() error {
 			return fmt.Errorf("inventory.%s: set exactly one of token_file and token_env", name)
 		}
 	}
+	if _, _, err := c.Maintenance(c.Policy.Maintenance, c.Policy.OutsideMaintenance); err != nil {
+		return fmt.Errorf("policy.maintenance: %v", err)
+	}
+	for i, r := range c.Policy.Rules {
+		if _, _, err := c.Maintenance(r.Maintenance, r.OutsideMaintenance); err != nil {
+			return fmt.Errorf("policy.rules[%d].maintenance: %v", i, err)
+		}
+	}
 	for i, r := range c.Policy.Rules {
 		if strings.TrimSpace(r.Targets) == "" {
 			return fmt.Errorf("policy.rules[%d]: targets is required", i)
@@ -332,4 +349,34 @@ func (c *Config) TokensPath() string {
 		return c.Path(c.HTTP.TokensFile)
 	}
 	return filepath.Join(c.dir, "http.tokens")
+}
+
+// Location is the time zone of the maintenance windows.
+func (c *Config) Location() (*time.Location, error) {
+	if c.Policy.Timezone == "" {
+		return time.Local, nil
+	}
+	return time.LoadLocation(c.Policy.Timezone)
+}
+
+// Maintenance parses a maintenance setting: the windows (unset when text
+// is empty) and whether changes are refused outside them.
+func (c *Config) Maintenance(text, outside string) (policy.Windows, bool, error) {
+	var deny bool
+	switch outside {
+	case "", "approve":
+	case "deny":
+		deny = true
+	default:
+		return policy.Windows{}, false, fmt.Errorf("outside_maintenance %q: want approve or deny", outside)
+	}
+	if strings.TrimSpace(text) == "" {
+		return policy.Windows{}, deny, nil
+	}
+	loc, err := c.Location()
+	if err != nil {
+		return policy.Windows{}, false, fmt.Errorf("timezone: %w", err)
+	}
+	w, err := policy.ParseWindows(text, loc)
+	return w, deny, err
 }

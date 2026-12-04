@@ -266,7 +266,7 @@ func (s *Server) toolPush(ctx context.Context, req *mcp.CallToolRequest, in push
 		Recursive: in.Recursive, SkipExisting: in.SkipExisting}
 	return s.runAction(ctx, req, action{
 		tool: "fleet_push", level: policy.Write, summary: "push " + what + " to " + in.RemotePath, targets: t,
-		command: fileCapable, wait: in.Wait, noPolite: true, done: cleanup,
+		command: fileCapable, wait: in.Wait, noPolite: true, changes: true, done: cleanup,
 		run: func(ctx context.Context, devs []inventory.Device, eo connect.ExecOptions, onResult func(int, report.Item)) []report.Item {
 			o.Parallel = eo.Parallel
 			return f.Push(ctx, devs, local, in.RemotePath, o, onResult)

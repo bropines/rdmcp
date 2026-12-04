@@ -144,6 +144,10 @@ type Rule struct {
 	// Polite: commands wait for the device to be idle this long; 0 inherits
 	// Policy.Polite, a negative value turns polite mode off here.
 	Polite time.Duration
+	// Maintenance: changes run only inside these windows (unset: Policy's).
+	// OutsideDeny refuses them outside; otherwise a human approves.
+	Maintenance Windows
+	OutsideDeny bool
 }
 
 // Remote is the panel layer: what the agent's account may do on a device.
@@ -161,6 +165,9 @@ type Policy struct {
 	MaxTargetsWithoutApproval int
 	// Polite: the default idle threshold of polite mode (0: off).
 	Polite time.Duration
+	// Maintenance and OutsideDeny: the default maintenance windows.
+	Maintenance Windows
+	OutsideDeny bool
 }
 
 // DefaultMaxTargets is the mass action threshold when none is set.
@@ -257,6 +264,8 @@ type Effective struct {
 	AlwaysApprove bool `json:"always_approve,omitempty"`
 	// Polite: commands run only after this much idle input (polite mode).
 	Polite string `json:"polite_idle,omitempty"`
+	// Maintenance: the windows changes are allowed in.
+	Maintenance string `json:"maintenance,omitempty"`
 }
 
 // EffectiveFor reports the levels both layers grant on d.
@@ -268,6 +277,14 @@ func (p *Policy) EffectiveFor(d *inventory.Device) Effective {
 	}
 	if pl := p.PoliteFor(d); pl > 0 {
 		e.Polite = pl.String()
+	}
+	if w, deny := p.MaintenanceFor(d); w.Set() {
+		e.Maintenance = w.Text
+		if deny {
+			e.Maintenance += " (outside: refused)"
+		} else {
+			e.Maintenance += " (outside: approval)"
+		}
 	}
 	var rg Grants
 	if p.Remote != nil {
@@ -328,4 +345,14 @@ func (p *Policy) PoliteFor(d *inventory.Device) time.Duration {
 		return rule.Polite
 	}
 	return max(p.Polite, 0)
+}
+
+// MaintenanceFor is the maintenance windows on d and whether changes are
+// refused outside them (otherwise they need an approval).
+func (p *Policy) MaintenanceFor(d *inventory.Device) (Windows, bool) {
+	_, rule := p.local(d)
+	if rule != nil && rule.Maintenance.Set() {
+		return rule.Maintenance, rule.OutsideDeny
+	}
+	return p.Maintenance, p.OutsideDeny
 }
