@@ -113,14 +113,15 @@ func name(it *Item) string {
 }
 
 // normalize prepares output for comparison: line ends, trailing spaces,
-// the device's own names masked.
-func normalize(it *Item) string {
+// and (masked) the device's own names replaced with {device}.
+func normalize(it *Item) (masked, plain string) {
 	s := strings.ReplaceAll(it.Output, "\r\n", "\n")
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
 		lines[i] = strings.TrimRight(l, " \t")
 	}
 	s = strings.TrimSpace(strings.Join(lines, "\n"))
+	plain = s
 	masks := slices.Clone(it.Mask)
 	// Longest first, so "pc1-old" is not half-masked by "pc1".
 	slices.SortFunc(masks, func(a, b string) int { return len(b) - len(a) })
@@ -129,7 +130,7 @@ func normalize(it *Item) string {
 			s = replaceFold(s, m, "{device}")
 		}
 	}
-	return s
+	return s, plain
 }
 
 func replaceFold(s, old, repl string) string {
@@ -154,15 +155,17 @@ func cluster(items []Item, o Options) []Cluster {
 	type group struct {
 		c      Cluster
 		sample string
+		plain  string // the first device's output, its names not masked
 		sev    int
 	}
 	byHash := map[string]*group{}
 	var order []*group
 	for i := range items {
 		it := &items[i]
-		text := normalize(it)
+		text, plain := normalize(it)
 		if text == "" && it.Error != "" {
 			text = "error: " + it.Error
+			plain = text
 		}
 		if text == "" {
 			continue // nothing printed, nothing to show; the table has the status
@@ -171,7 +174,7 @@ func cluster(items []Item, o Options) []Cluster {
 		h := hex.EncodeToString(sum[:])
 		g, ok := byHash[h]
 		if !ok {
-			g = &group{c: Cluster{Status: it.Status, Hash: h}, sample: text, sev: it.Severity}
+			g = &group{c: Cluster{Status: it.Status, Hash: h}, sample: text, plain: plain, sev: it.Severity}
 			byHash[h] = g
 			order = append(order, g)
 		}
@@ -188,6 +191,10 @@ func cluster(items []Item, o Options) []Cluster {
 	out := make([]Cluster, 0, len(order))
 	for _, g := range order {
 		slices.Sort(g.c.Devices)
+		if len(g.c.Devices) == 1 {
+			// Nothing shared to template: show what the device printed.
+			g.sample = g.plain
+		}
 		if left > 0 {
 			s, cut := cutMiddle(g.sample, min(o.PerCluster, left))
 			g.c.Output, g.c.Cut = s, cut

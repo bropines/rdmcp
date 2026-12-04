@@ -65,6 +65,11 @@ connect), режим `access`, профиль сервера с пометкой
 claude mcp add rdmcp -- F:\bropi\programs\rdmcp\rdmcp.exe serve
 ```
 
+rdmcp ходит в панель через `HTTPS_PROXY`, если он задан. Если панель доступна только по
+внутренней сети (Tailscale и т.п.), а прокси туда не достаёт, добавь хост панели в `NO_PROXY`
+только для процесса rdmcp: `claude mcp add rdmcp -e NO_PROXY=localhost,127.0.0.1,<хост панели> -- …`.
+Для `check` то же самое: `$env:NO_PROXY='<хост панели>'` в той же консоли перед запуском.
+
 Что попросить агента, по нарастающей:
 
 1. «Покажи сводку парка» → `fleet_summary`.

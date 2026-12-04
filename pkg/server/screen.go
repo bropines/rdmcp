@@ -21,7 +21,7 @@ type Screener interface {
 	Screenshot(ctx context.Context, d inventory.Device, display int) ([]byte, error)
 }
 
-// maxScreenshot bounds the PNG put in a reply.
+// maxScreenshot bounds the image put in a reply.
 const maxScreenshot = 8 << 20
 
 type screenshotIn struct {
@@ -92,11 +92,19 @@ func (s *Server) toolScreenshot(ctx context.Context, req *mcp.CallToolRequest, i
 	}
 	sum := sha256.Sum256(png)
 	out := screenshotOut{Device: d.ID, Bytes: len(png), SHA256: hex.EncodeToString(sum[:]), ApprovedBy: g.approvedBy}
-	if len(png) > maxScreenshot {
-		return nil, out, fmt.Errorf("%s: the screenshot is %d bytes, more than %d a reply may carry", d.Name(), len(png), maxScreenshot)
+	img, mime, err := fitScreenshot(png)
+	if err != nil {
+		return nil, out, fmt.Errorf("%s: the screenshot is not a readable PNG: %v", d.Name(), err)
+	}
+	if len(img) > maxScreenshot {
+		return nil, out, fmt.Errorf("%s: the screenshot is %d bytes, more than %d a reply may carry", d.Name(), len(img), maxScreenshot)
+	}
+	note := ""
+	if mime != "image/png" {
+		note = fmt.Sprintf(" (scaled down from a %d KiB PNG)", len(png)>>10)
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{
-		&mcp.TextContent{Text: fmt.Sprintf("%s (%s): %s, %d KiB PNG", d.Name(), d.ID, what, len(png)>>10)},
-		&mcp.ImageContent{Data: png, MIMEType: "image/png"},
+		&mcp.TextContent{Text: fmt.Sprintf("%s (%s): %s, %d KiB %s%s", d.Name(), d.ID, what, len(img)>>10, mime, note)},
+		&mcp.ImageContent{Data: img, MIMEType: mime},
 	}}, out, nil
 }

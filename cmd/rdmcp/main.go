@@ -252,8 +252,11 @@ func check(ctx context.Context, a *app, stdout, stderr io.Writer) int {
 			warn++
 		default:
 			mode := "access (panel rules apply: second policy layer on)"
-			if a.panel.Admin {
+			switch {
+			case a.panel.Admin:
 				mode = "admin (panel rules do NOT apply to admins: second policy layer off)"
+			case me.Role == "admin":
+				mode = "access (the account is an admin: panel rules do not restrict it, only the local rules do)"
 			}
 			fmt.Fprintf(stdout, "panel account: %s, role %s, token scope %s, mode %s\n", me.Username, me.Role, me.Scope, mode)
 			if me.Role == "admin" && !a.panel.Admin {

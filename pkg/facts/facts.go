@@ -47,9 +47,10 @@ if($o.TotalVisibleMemorySize){"mem_free_pct=$([int]($o.FreePhysicalMemory*100/$o
 const posixProbe = `echo ` + begin + `
 if [ "$(uname)" = Darwin ]; then
   echo "os_version=macOS $(sw_vers -productVersion 2>/dev/null)"
-  b=$(sysctl -n kern.boottime 2>/dev/null | sed 's/.*sec = \([0-9]*\).*/\1/')
+  b=$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ sec = \([0-9]*\),.*/\1/p')
   [ -n "$b" ] && echo "uptime_hours=$(( ($(date +%s) - b) / 3600 ))"
   m=$(sysctl -n hw.memsize 2>/dev/null); [ -n "$m" ] && awk -v m="$m" 'BEGIN{printf "mem_total_gb=%.1f\n", m/1073741824}'
+  memory_pressure -Q 2>/dev/null | awk -F': *' '/free percentage/{sub("%","",$2); print "mem_free_pct=" $2}'
 else
   [ -r /etc/os-release ] && . /etc/os-release && echo "os_version=$PRETTY_NAME"
   awk '{printf "uptime_hours=%d\n", $1/3600}' /proc/uptime 2>/dev/null

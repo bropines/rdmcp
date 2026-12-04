@@ -74,3 +74,12 @@ func TestReplaceFold(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A device alone in its cluster shows what it printed: `hostname` on one
+// machine must answer with the name, not "{device}".
+func TestSingleDeviceNotMasked(t *testing.T) {
+	r := Build([]Item{{ID: "1", Name: "neuron", Status: "ok", Output: "neuron\r\n", Mask: []string{"neuron"}}}, Options{})
+	if len(r.Clusters) != 1 || r.Clusters[0].Output != "neuron" {
+		t.Fatalf("clusters %+v", r.Clusters)
+	}
+}
