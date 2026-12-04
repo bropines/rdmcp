@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/bropines/rdmcp/pkg/inventory/rdpanel"
 	"github.com/bropines/rdmcp/pkg/policy"
+	"github.com/bropines/rdmcp/pkg/targets"
 )
 
 // fakeApprovals keeps approvals the way RD Panel does.
@@ -206,5 +209,31 @@ func TestPanelApprovalPending(t *testing.T) {
 	txt, _ := call(t, cs, "fleet_exec", args)
 	if !strings.Contains(txt, "Still waiting") || len(fx.runs) != 0 {
 		t.Fatalf("pending: %s", txt)
+	}
+}
+
+// A request asked before a restart is picked up after it, not asked again.
+func TestPanelApprovalSurvivesRestart(t *testing.T) {
+	fa, fx := newFakeApprovals(), &fakeExec{}
+	pending := filepath.Join(t.TempDir(), "panel-approvals.json")
+	snaps := &targets.Snapshots{}
+	tweak := func(s *Server) { s.Exec, s.PanelApprovals, s.PanelPendingPath, s.Snapshots = fx, fa, pending, snaps }
+	cs, _ := dialWith(t, tweak, nil)
+	_, snap := call(t, cs, "targets_resolve", map[string]any{"targets": []string{"group:Тест"}})
+	args := map[string]any{"snapshot_id": snap["snapshot_id"], "command": "whoami", "wait_seconds": 5}
+	call(t, cs, "fleet_exec", args)
+	first := fa.last
+	if _, err := os.Stat(pending); err != nil {
+		t.Fatalf("pending file: %v", err)
+	}
+
+	cs2, _ := dialWith(t, tweak, nil) // "restarted"
+	fa.decide(first, true, admin)
+	_, out := call(t, cs2, "fleet_exec", args)
+	if fa.last != first || fx.runs["100"] != "whoami" || out["approved_by"] != "panel:anna" {
+		t.Fatalf("after restart: asked %s (first %s), runs %v, out %v", fa.last, first, fx.runs, out)
+	}
+	if _, err := os.Stat(pending); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("pending file left after use: %v", err)
 	}
 }

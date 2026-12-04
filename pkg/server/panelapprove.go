@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -38,8 +40,51 @@ var (
 
 // panelPending is an approval asked in the panel, by the call's arguments.
 type panelPending struct {
-	id, url string
-	expires time.Time
+	ID      string    `json:"id"`
+	URL     string    `json:"url,omitempty"`
+	Expires time.Time `json:"expires"`
+}
+
+// pendingLocked loads the waiting panel requests (from disk when
+// PanelPendingPath is set, so other processes' requests count too) and
+// drops expired ones. Call with approvalMu held.
+func (s *Server) pendingLocked() map[string]panelPending {
+	if s.PanelPendingPath != "" {
+		m := map[string]panelPending{}
+		if b, err := os.ReadFile(s.PanelPendingPath); err == nil {
+			_ = json.Unmarshal(b, &m)
+		}
+		s.panelApprovals = m
+	}
+	if s.panelApprovals == nil {
+		s.panelApprovals = map[string]panelPending{}
+	}
+	now := s.now()
+	for k, q := range s.panelApprovals {
+		if now.After(q.Expires) {
+			delete(s.panelApprovals, k)
+		}
+	}
+	return s.panelApprovals
+}
+
+// savePendingLocked writes the waiting requests back. Call with approvalMu held.
+func (s *Server) savePendingLocked() error {
+	if s.PanelPendingPath == "" {
+		return nil
+	}
+	if len(s.panelApprovals) == 0 {
+		if err := os.Remove(s.PanelPendingPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	b, _ := json.MarshalIndent(s.panelApprovals, "", " ")
+	tmp := s.PanelPendingPath + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.PanelPendingPath)
 }
 
 // usePanel says whether this call's approval goes through the panel.
@@ -67,27 +112,30 @@ func (s *Server) usePanel(req *mcp.CallToolRequest) bool {
 func (s *Server) approvePanel(ctx context.Context, req *mcp.CallToolRequest, a approval) (string, *mcp.CallToolResult, error) {
 	targets := rdpanel.TargetsSHA256(a.ids)
 	s.approvalMu.Lock()
-	p, ok := s.panelApprovals[a.argsKey]
+	p, ok := s.pendingLocked()[a.argsKey]
 	s.approvalMu.Unlock()
 	forget := func() {
 		s.approvalMu.Lock()
-		delete(s.panelApprovals, a.argsKey)
+		delete(s.pendingLocked(), a.argsKey)
+		if err := s.savePendingLocked(); err != nil {
+			s.logWarn("panel approvals: save", err)
+		}
 		s.approvalMu.Unlock()
 	}
-	if !ok || s.now().After(p.expires) {
+	if !ok {
 		return s.askPanel(ctx, req, a)
 	}
 
 	// Wait for the decision a little; most come within seconds.
 	deadline := time.Now().Add(panelWait)
 	for {
-		got, err := s.PanelApprovals.GetApproval(ctx, p.id)
+		got, err := s.PanelApprovals.GetApproval(ctx, p.ID)
 		if err != nil {
 			if isNotFound(err) {
 				forget()
 				return "", nil, errors.New("the panel no longer knows the approval request; call again to ask anew")
 			}
-			return "", nil, fmt.Errorf("panel approval %s: %w", p.id, err)
+			return "", nil, fmt.Errorf("panel approval %s: %w", p.ID, err)
 		}
 		if got.Status != "pending" || time.Now().After(deadline) {
 			break
@@ -99,27 +147,27 @@ func (s *Server) approvePanel(ctx context.Context, req *mcp.CallToolRequest, a a
 		}
 	}
 
-	got, err := s.PanelApprovals.ConsumeApproval(ctx, p.id, a.argsKey, targets)
+	got, err := s.PanelApprovals.ConsumeApproval(ctx, p.ID, a.argsKey, targets)
 	switch {
 	case err == nil:
 		forget()
 		if got.SelfDecided() {
-			return "", nil, fmt.Errorf("approval %s was decided by the account that asked for it; refused", p.id)
+			return "", nil, fmt.Errorf("approval %s was decided by the account that asked for it; refused", p.ID)
 		}
 		who := got.DecidedByName()
 		if who == "" {
-			return "", nil, fmt.Errorf("approval %s carries no approver; refused", p.id)
+			return "", nil, fmt.Errorf("approval %s carries no approver; refused", p.ID)
 		}
 		return "panel:" + who, nil, nil
 	case rdpanel.IsCode(err, rdpanel.CodeApprovalPending):
 		return "", waiting(p, false), nil
 	case rdpanel.IsCode(err, rdpanel.CodeApprovalMismatch):
 		// The approval stays good for what it was given for.
-		return "", nil, fmt.Errorf("approval %s was given for another device set or other arguments (the devices changed since it was asked for); run it on the same devices, or ask anew with a new snapshot", p.id)
+		return "", nil, fmt.Errorf("approval %s was given for another device set or other arguments (the devices changed since it was asked for); run it on the same devices, or ask anew with a new snapshot", p.ID)
 	case rdpanel.IsCode(err, rdpanel.CodeApprovalDenied):
 		forget()
 		reason := ""
-		if a, gerr := s.PanelApprovals.GetApproval(ctx, p.id); gerr == nil {
+		if a, gerr := s.PanelApprovals.GetApproval(ctx, p.ID); gerr == nil {
 			reason = a.DecidedByName()
 			if a.Reason != "" {
 				reason += ": " + a.Reason
@@ -136,7 +184,7 @@ func (s *Server) approvePanel(ctx context.Context, req *mcp.CallToolRequest, a a
 		forget()
 		return "", nil, errors.New("the panel no longer knows the approval request; call again to ask anew")
 	}
-	return "", nil, fmt.Errorf("panel approval %s: %w", p.id, err)
+	return "", nil, fmt.Errorf("panel approval %s: %w", p.ID, err)
 }
 
 func (s *Server) askPanel(ctx context.Context, req *mcp.CallToolRequest, a approval) (string, *mcp.CallToolResult, error) {
@@ -153,22 +201,17 @@ func (s *Server) askPanel(ctx context.Context, req *mcp.CallToolRequest, a appro
 		}
 		return "", nil, fmt.Errorf("ask the panel for approval: %w", err)
 	}
-	p := panelPending{id: got.ID, url: got.URL, expires: got.ExpiresAt}
-	if p.expires.IsZero() {
-		p.expires = s.now().Add(panelApprovalTTL)
+	p := panelPending{ID: got.ID, URL: got.URL, Expires: got.ExpiresAt}
+	if p.Expires.IsZero() {
+		p.Expires = s.now().Add(panelApprovalTTL)
 	}
 	s.approvalMu.Lock()
-	if s.panelApprovals == nil {
-		s.panelApprovals = map[string]panelPending{}
-	}
-	now := s.now()
-	for k, q := range s.panelApprovals {
-		if now.After(q.expires) {
-			delete(s.panelApprovals, k)
-		}
-	}
-	s.panelApprovals[a.argsKey] = p
+	s.pendingLocked()[a.argsKey] = p
+	serr := s.savePendingLocked()
 	s.approvalMu.Unlock()
+	if serr != nil {
+		s.logWarn("panel approvals: save", serr)
+	}
 	if err := s.journal(ctx, req, audit.Record{Targets: a.ids, Level: string(a.level), Decision: audit.Approval,
 		Reason: "asked in RD Panel: " + got.ID}); err != nil {
 		return "", nil, err
@@ -178,7 +221,7 @@ func (s *Server) askPanel(ctx context.Context, req *mcp.CallToolRequest, a appro
 
 // waiting is the answer while a human has not decided.
 func waiting(p panelPending, first bool) *mcp.CallToolResult {
-	link := p.url
+	link := p.URL
 	if link == "" {
 		link = "the Approvals page of RD Panel"
 	}
@@ -187,7 +230,7 @@ func waiting(p panelPending, first bool) *mcp.CallToolResult {
 		head = "A human must approve this in RD Panel"
 	}
 	return text(fmt.Sprintf("%s: %s (request %s, expires %s).\nNothing has run. Tell the user, then call this tool again with exactly the same arguments: it runs once approved, and answers like this until then.",
-		head, link, p.id, p.expires.Local().Format("15:04")))
+		head, link, p.ID, p.Expires.Local().Format("15:04")))
 }
 
 func isNotFound(err error) bool {
@@ -196,3 +239,9 @@ func isNotFound(err error) bool {
 }
 
 func targetsOf(a approval) string { return rdpanel.TargetsSHA256(a.ids) }
+
+func (s *Server) logWarn(msg string, err error) {
+	if s.Logger != nil {
+		s.Logger.Warn(msg, "err", err)
+	}
+}

@@ -63,6 +63,10 @@ type Server struct {
 	// (ApprovalMode auto) or always (panel).
 	PanelApprovals PanelApprovals
 	ApprovalMode   string
+	// PanelPendingPath keeps the panel requests still waiting for a
+	// decision, so a restart (or another rdmcp process on the same config)
+	// picks them up instead of asking again. Empty: memory only.
+	PanelPendingPath string
 
 	fwd forwards
 
