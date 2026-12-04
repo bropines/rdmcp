@@ -47,12 +47,16 @@ type Server struct {
 	Filer Filer
 	// Files are the outbox and inbox of fleet_push and fleet_pull.
 	Files Files
+	// Forwarder opens port forwardings; nil: Exec, when it can.
+	Forwarder Forwarder
 	// Runbooks are the named scripts runbook_run may run.
 	Runbooks runbook.Set
 	Limits   Limits
 	// Approver asks a human to approve an action and names who did; nil:
 	// MCP elicitation. It must never be answerable by the agent itself.
 	Approver func(ctx context.Context, message string) (approvedBy string, err error)
+
+	fwd forwards
 
 	approvalMu sync.Mutex
 	approvals  map[string]pendingApproval // request state → pending
@@ -126,6 +130,14 @@ func (s *Server) MCP() *mcp.Server {
 		OpenWorldHint: ptr(true)},
 		Description: "Download a file or folder from one device or a snapshot's devices into the inbox folder of the rdmcp machine, one subfolder per device. Needs the write level."},
 		s.toolPull)
+	mcp.AddTool(srv, &mcp.Tool{Name: "device_forward_open", Annotations: &mcp.ToolAnnotations{Title: "Open a port forwarding",
+		OpenWorldHint: ptr(true)},
+		Description: "Tunnel a TCP port as seen from one device (the device itself, or a printer or router on its LAN) to a loopback port on the rdmcp machine, for a limited time. Then use the local address (curl, a browser). Needs the forward level."},
+		s.toolForwardOpen)
+	mcp.AddTool(srv, &mcp.Tool{Name: "device_forward_list", Annotations: ro("List port forwardings"),
+		Description: "Open port forwardings and when they close."}, s.toolForwardList)
+	mcp.AddTool(srv, &mcp.Tool{Name: "device_forward_close", Annotations: &mcp.ToolAnnotations{Title: "Close a port forwarding",
+		IdempotentHint: true}, Description: "Close a port forwarding now."}, s.toolForwardClose)
 	mcp.AddTool(srv, &mcp.Tool{Name: "runbook_list", Annotations: ro("List runbooks"),
 		Description: "The runbooks: named, reviewed scripts with typed parameters. Prefer them to fleet_exec: a policy may grant runbook:NAME where it grants no exec."},
 		s.toolRunbookList)

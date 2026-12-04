@@ -120,6 +120,7 @@ type app struct {
 }
 
 func (a *app) close() {
+	a.srv.CloseForwardings()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	a.jobs.Shutdown(ctx)
