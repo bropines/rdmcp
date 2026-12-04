@@ -53,6 +53,12 @@ audit:
 facts:
   path: facts.json    # собранные факты (fact:disk_free_pct<10), относительно папки конфига
 
+# Файлы: fleet_push загружает только из outbox (или текст из аргумента content), fleet_pull
+# складывает в inbox/<время>/<ID устройства>/. Нужен уровень write.
+files:
+  outbox: files/outbox
+  inbox: files/inbox
+
 # Ранбуки: встроенные (runbook_list) плюс *.yaml из этой папки, пример: docs/runbooks/restart-1c.yaml.
 runbooks:
   dir: runbooks       # относительно папки конфига

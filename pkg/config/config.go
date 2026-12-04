@@ -29,6 +29,7 @@ type Config struct {
 	Audit     Audit     `yaml:"audit"`
 	Facts     Facts     `yaml:"facts"`
 	Runbooks  Runbooks  `yaml:"runbooks"`
+	Files     Files     `yaml:"files"`
 	// Saved are named selectors, used as @name.
 	Saved map[string]string `yaml:"saved"`
 
@@ -102,6 +103,13 @@ type Audit struct {
 // Facts is where collected facts are kept.
 type Facts struct {
 	Path string `yaml:"path"` // default <config dir>/facts.json
+}
+
+// Files are the folders of fleet_push (outbox: the only place it uploads
+// from) and fleet_pull (inbox).
+type Files struct {
+	Outbox string `yaml:"outbox"` // default <config dir>/files/outbox
+	Inbox  string `yaml:"inbox"`  // default <config dir>/files/inbox
 }
 
 // Runbooks says where runbook files live (the built-in ones are always there).
@@ -295,4 +303,16 @@ func (c *Config) RunbooksDir() string {
 		return c.Path(c.Runbooks.Dir)
 	}
 	return filepath.Join(c.dir, "runbooks")
+}
+
+// FilesDirs are the outbox and inbox folders.
+func (c *Config) FilesDirs() (outbox, inbox string) {
+	outbox, inbox = filepath.Join(c.dir, "files", "outbox"), filepath.Join(c.dir, "files", "inbox")
+	if c.Files.Outbox != "" {
+		outbox = c.Path(c.Files.Outbox)
+	}
+	if c.Files.Inbox != "" {
+		inbox = c.Path(c.Files.Inbox)
+	}
+	return outbox, inbox
 }

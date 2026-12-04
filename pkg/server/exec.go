@@ -138,6 +138,11 @@ type action struct {
 	noPolite bool
 	// why: reasons a human must approve, whatever the policy says.
 	why []string
+	// run replaces Exec (file transfers); command then only says which
+	// devices take part.
+	run func(ctx context.Context, devs []inventory.Device, o connect.ExecOptions, onResult func(int, report.Item)) []report.Item
+	// done runs once the action ends or is refused.
+	done func()
 	// extra adds lines to the reply after the report.
 	extra func(job *jobs.Job) string
 }
@@ -145,6 +150,12 @@ type action struct {
 // runAction authorizes an action, starts it as a job, journals it and
 // waits a while for its results.
 func (s *Server) runAction(ctx context.Context, req *mcp.CallToolRequest, a action) (*mcp.CallToolResult, execOut, error) {
+	started := false // the job owns a.done once it starts
+	defer func() {
+		if !started && a.done != nil {
+			a.done()
+		}
+	}()
 	if s.Exec == nil {
 		return nil, execOut{}, errors.New("devices cannot be reached: no RustDesk server profile is configured (see `rdmcp check`)")
 	}
@@ -197,7 +208,15 @@ func (s *Server) runAction(ctx context.Context, req *mcp.CallToolRequest, a acti
 	ready := make(chan *jobs.Job, 1)
 	job, err := s.Jobs.Start(spec, func(ctx context.Context, onResult func(int, report.Item)) []report.Item {
 		start := s.now()
-		items := s.Exec.Exec(ctx, runDevs, runCmds, opts, onResult)
+		var items []report.Item
+		if a.run != nil {
+			items = a.run(ctx, runDevs, opts, onResult)
+		} else {
+			items = s.Exec.Exec(ctx, runDevs, runCmds, opts, onResult)
+		}
+		if a.done != nil {
+			a.done()
+		}
 		items = markBusy(items)
 		if a.post != nil {
 			items = a.post(items)
@@ -209,6 +228,7 @@ func (s *Server) runAction(ctx context.Context, req *mcp.CallToolRequest, a acti
 		return nil, execOut{}, err
 	}
 	ready <- job
+	started = true
 	if err := s.journal(ctx, req, audit.Record{Targets: ids, Snapshot: t.snapshot, Level: string(a.level),
 		ApprovedBy: g.approvedBy, Job: job.ID, Reason: g.reason()}); err != nil {
 		job.Cancel()

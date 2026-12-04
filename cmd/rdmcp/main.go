@@ -182,6 +182,12 @@ func build(path string, log *slog.Logger) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
+	outbox, inbox := cfg.FilesDirs()
+	for _, d := range []string{outbox, inbox} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return nil, fmt.Errorf("files: %w", err)
+		}
+	}
 	res := &targets.Resolver{Facts: fs.Get, Saved: func(name string) (string, error) {
 		if s, ok := cfg.Saved[name]; ok {
 			return s, nil
@@ -237,6 +243,7 @@ func build(path string, log *slog.Logger) (*app, error) {
 		Exec:        conn,
 		Facts:       fs,
 		Runbooks:    rbs,
+		Files:       server.Files{Outbox: outbox, Inbox: inbox},
 		Limits: server.Limits{ExecTimeout: cfg.Limits.ExecTimeout.D(0), MaxExecTimeout: cfg.Limits.MaxExecTimeout.D(0),
 			Parallel: cfg.Limits.Parallel, MaxOutput: cfg.Limits.MaxOutput},
 	}

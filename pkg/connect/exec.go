@@ -28,11 +28,23 @@ type ExecOptions struct {
 func (c *Connector) Exec(ctx context.Context, devs []inventory.Device, cmds []string, o ExecOptions,
 	onResult func(i int, it report.Item)) []report.Item {
 	if o.Timeout <= 0 {
-		o.Timeout = 60 * time.Second
+		o.Timeout = defaultTimeout
 	}
-	items := make([]report.Item, len(devs))
+	return c.fan(ctx, devs, o, func(ctx context.Context, i int, t *rdclient.Target) fleet.Result {
+		return c.execOne(ctx, t, cmds[i], o)
+	}, onResult)
+}
+
+// defaultTimeout is the per-device timeout when none is given.
+const defaultTimeout = 60 * time.Second
+
+// fan resolves the devices' targets and runs job on each; when the
+// targets cannot be built every device fails with that error.
+func (c *Connector) fan(ctx context.Context, devs []inventory.Device, o ExecOptions,
+	job func(ctx context.Context, i int, t *rdclient.Target) fleet.Result, onResult func(i int, it report.Item)) []report.Item {
 	ts, err := c.Targets(ctx, devs)
 	if err != nil {
+		items := make([]report.Item, len(devs))
 		for i, d := range devs {
 			items[i] = toItem(d, fleet.Result{ID: d.ID, Status: rdclient.Classify(err), Err: err.Error()})
 			if onResult != nil {
@@ -41,21 +53,27 @@ func (c *Connector) Exec(ctx context.Context, devs []inventory.Device, cmds []st
 		}
 		return items
 	}
+	return c.each(ctx, devs, ts, o, job, onResult)
+}
+
+// each runs job on every device through fleet.Run (offline devices are
+// skipped, the shared limiter bounds connections) and returns the items.
+func (c *Connector) each(ctx context.Context, devs []inventory.Device, ts []*rdclient.Target, o ExecOptions,
+	job func(ctx context.Context, i int, t *rdclient.Target) fleet.Result, onResult func(i int, it report.Item)) []report.Item {
 	byID := make(map[string]int, len(devs))
 	for i, t := range ts {
 		byID[t.ID] = i
 	}
-	job := func(ctx context.Context, t *rdclient.Target) fleet.Result {
-		i := byID[t.ID]
-		return c.execOne(ctx, t, cmds[i], o)
-	}
 	rs := fleet.Run(ctx, c.Client, ts, Online(devs), fleet.Options{
 		Parallel: o.Parallel, Canary: o.Canary, StopOnFail: o.StopOnFail, SkipOffline: true, Limiter: c.Limiter,
-	}, job, func(i int, r fleet.Result) {
+	}, func(ctx context.Context, t *rdclient.Target) fleet.Result {
+		return job(ctx, byID[t.ID], t)
+	}, func(i int, r fleet.Result) {
 		if onResult != nil {
 			onResult(i, toItem(devs[i], r))
 		}
 	})
+	items := make([]report.Item, len(devs))
 	for i, r := range rs {
 		items[i] = toItem(devs[i], r)
 	}

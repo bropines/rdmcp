@@ -43,6 +43,10 @@ type Server struct {
 	Facts *facts.Store
 	// Screen takes screenshots; nil: Exec, when it can.
 	Screen Screener
+	// Filer moves files; nil: Exec, when it can.
+	Filer Filer
+	// Files are the outbox and inbox of fleet_push and fleet_pull.
+	Files Files
 	// Runbooks are the named scripts runbook_run may run.
 	Runbooks runbook.Set
 	Limits   Limits
@@ -108,6 +112,20 @@ func (s *Server) MCP() *mcp.Server {
 		ReadOnlyHint: true, OpenWorldHint: ptr(true)},
 		Description: "A PNG of one device's screen, taken by the device through a view-only session (no input, no clipboard, no files). Needs the screen level; the person at the device sees a connection. RustDesk 1.5.3+; iOS cannot be viewed."},
 		s.toolScreenshot)
+	mcp.AddTool(srv, &mcp.Tool{Name: "device_list_dir", Annotations: ro("List a folder"),
+		Description: "List a folder on one device through RustDesk file transfer (works on Android too). Needs the write level (file transfer)."},
+		s.toolListDir)
+	mcp.AddTool(srv, &mcp.Tool{Name: "device_read_file", Annotations: ro("Read a file"),
+		Description: "Read one text file from a device (default up to 256 KiB, UTF-8 or UTF-16). Binary files are reported by size and hash. Needs the write level (file transfer)."},
+		s.toolReadFile)
+	mcp.AddTool(srv, &mcp.Tool{Name: "fleet_push", Annotations: &mcp.ToolAnnotations{Title: "Upload files",
+		DestructiveHint: ptr(true), OpenWorldHint: ptr(true)},
+		Description: "Upload a file or folder from the outbox folder of the rdmcp machine, or a given text, to one device or a snapshot's devices. Overwrites unless skip_existing. Needs the write level; many devices ask a human to approve."},
+		s.toolPush)
+	mcp.AddTool(srv, &mcp.Tool{Name: "fleet_pull", Annotations: &mcp.ToolAnnotations{Title: "Download files",
+		OpenWorldHint: ptr(true)},
+		Description: "Download a file or folder from one device or a snapshot's devices into the inbox folder of the rdmcp machine, one subfolder per device. Needs the write level."},
+		s.toolPull)
 	mcp.AddTool(srv, &mcp.Tool{Name: "runbook_list", Annotations: ro("List runbooks"),
 		Description: "The runbooks: named, reviewed scripts with typed parameters. Prefer them to fleet_exec: a policy may grant runbook:NAME where it grants no exec."},
 		s.toolRunbookList)
