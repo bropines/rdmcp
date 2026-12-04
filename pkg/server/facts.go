@@ -38,7 +38,7 @@ func (s *Server) toolFacts(ctx context.Context, req *mcp.CallToolRequest, in fac
 	if err != nil {
 		return nil, execOut{}, err
 	}
-	return s.runAction(ctx, req, action{
+	return s.runAction(ctx, req, action{noPolite: true,
 		tool: "facts_collect", level: policy.Runbook, runbook: FactsRunbook,
 		summary: "facts: built-in read-only probe", targets: t,
 		command: func(d *inventory.Device) (string, string) {

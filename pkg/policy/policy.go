@@ -17,6 +17,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/bropines/rdmcp/pkg/inventory"
 )
@@ -140,6 +141,9 @@ type Rule struct {
 	Grants   Grants
 	// AlwaysApprove: any non-read action on these devices needs an approval.
 	AlwaysApprove bool
+	// Polite: commands wait for the device to be idle this long; 0 inherits
+	// Policy.Polite, a negative value turns polite mode off here.
+	Polite time.Duration
 }
 
 // Remote is the panel layer: what the agent's account may do on a device.
@@ -155,6 +159,8 @@ type Policy struct {
 	// MaxTargetsWithoutApproval: a non-read action on more devices needs an
 	// approval. 0 means the default (5).
 	MaxTargetsWithoutApproval int
+	// Polite: the default idle threshold of polite mode (0: off).
+	Polite time.Duration
 }
 
 // DefaultMaxTargets is the mass action threshold when none is set.
@@ -249,6 +255,8 @@ type Effective struct {
 	Remote        bool `json:"panel_layer"`
 	RemoteDenied  bool `json:"panel_denies,omitempty"`
 	AlwaysApprove bool `json:"always_approve,omitempty"`
+	// Polite: commands run only after this much idle input (polite mode).
+	Polite string `json:"polite_idle,omitempty"`
 }
 
 // EffectiveFor reports the levels both layers grant on d.
@@ -257,6 +265,9 @@ func (p *Policy) EffectiveFor(d *inventory.Device) Effective {
 	e := Effective{Remote: p.Remote != nil}
 	if rule != nil {
 		e.Rule, e.AlwaysApprove = rule.Selector, rule.AlwaysApprove
+	}
+	if pl := p.PoliteFor(d); pl > 0 {
+		e.Polite = pl.String()
 	}
 	var rg Grants
 	if p.Remote != nil {
@@ -305,4 +316,16 @@ func ruleNote(r *Rule) string {
 		return " (no rule matches: read only)"
 	}
 	return fmt.Sprintf(" (rule %q)", r.Selector)
+}
+
+// PoliteFor is the idle threshold of polite mode on d (0: off).
+func (p *Policy) PoliteFor(d *inventory.Device) time.Duration {
+	_, rule := p.local(d)
+	switch {
+	case rule != nil && rule.Polite < 0:
+		return 0
+	case rule != nil && rule.Polite > 0:
+		return rule.Polite
+	}
+	return max(p.Polite, 0)
 }

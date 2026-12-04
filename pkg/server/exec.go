@@ -59,6 +59,7 @@ type execIn struct {
 	Canary   int    `json:"canary,omitempty" jsonschema:"run on this many devices first and on the rest only if all of them succeeded"`
 	StopPct  int    `json:"stop_on_fail_pct,omitempty" jsonschema:"start no more devices once more than this percentage failed"`
 	Wait     *int   `json:"wait_seconds,omitempty" jsonschema:"wait this long for results before returning the job id (default 30, max 60)"`
+	Force    bool   `json:"force,omitempty" jsonschema:"run even where polite mode would skip a device a person is using; needs a human approval"`
 }
 
 type execOut struct {
@@ -115,7 +116,7 @@ func (s *Server) toolExec(ctx context.Context, req *mcp.CallToolRequest, in exec
 		command: in.command,
 		opts: connect.ExecOptions{Timeout: s.Limits.timeout(in.Timeout), Parallel: in.Parallel,
 			Canary: in.Canary, StopOnFail: float64(in.StopPct)},
-		wait: in.Wait,
+		wait: in.Wait, force: in.Force,
 	})
 }
 
@@ -131,6 +132,10 @@ type action struct {
 	// post rewrites the items when the run ends (before the journal).
 	post func(items []report.Item) []report.Item
 	wait *int
+	// force skips polite mode (after a human approval).
+	force bool
+	// noPolite: the action only reads; polite mode guards changes.
+	noPolite bool
 	// extra adds lines to the reply after the report.
 	extra func(job *jobs.Job) string
 }
@@ -155,7 +160,7 @@ func (s *Server) runAction(ctx context.Context, req *mcp.CallToolRequest, a acti
 		devs, cmds = append(devs, *d), append(cmds, cmd)
 	}
 	g, ask, err := s.authorize(ctx, req, gate{level: a.level, runbook: a.runbook, devices: devs,
-		summary: a.summary, snapshot: t.snapshot, denied: denied})
+		summary: a.summary, snapshot: t.snapshot, denied: denied, why: a.forceWhy(s.Policy, devs)})
 	if err != nil {
 		return nil, execOut{}, err
 	}
@@ -172,7 +177,7 @@ func (s *Server) runAction(ctx context.Context, req *mcp.CallToolRequest, a acti
 	ids, names := []string{}, []string{}
 	for i, d := range devs {
 		if keep[d.ID] {
-			runDevs, runCmds = append(runDevs, d), append(runCmds, cmds[i])
+			runDevs, runCmds = append(runDevs, d), append(runCmds, s.politeWrap(a, &d, cmds[i]))
 			ids, names = append(ids, d.ID), append(names, d.Name())
 		}
 	}
@@ -191,6 +196,7 @@ func (s *Server) runAction(ctx context.Context, req *mcp.CallToolRequest, a acti
 	job, err := s.Jobs.Start(spec, func(ctx context.Context, onResult func(int, report.Item)) []report.Item {
 		start := s.now()
 		items := s.Exec.Exec(ctx, runDevs, runCmds, opts, onResult)
+		items = markBusy(items)
 		if a.post != nil {
 			items = a.post(items)
 		}

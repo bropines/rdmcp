@@ -68,6 +68,7 @@ type gate struct {
 	summary  string // what will be done, for the human ("exec: ipconfig")
 	snapshot string
 	denied   []policy.Denial // already refused before the policy
+	why      []string        // more reasons a human must approve
 }
 
 // granted is what authorize allowed.
@@ -109,6 +110,9 @@ func (s *Server) authorize(ctx context.Context, req *mcp.CallToolRequest, g gate
 	dec, err := s.Policy.Decide(policy.Request{Level: g.level, Runbook: g.runbook, Devices: g.devices})
 	if err != nil {
 		return nil, nil, err
+	}
+	if len(g.why) > 0 && len(dec.Allowed) > 0 {
+		dec.Why, dec.NeedApproval = append(dec.Why, g.why...), true
 	}
 	out := &granted{allowed: dec.Allowed, denied: append(append([]policy.Denial{}, g.denied...), dec.Denied...), why: dec.Why}
 	if len(dec.Allowed) == 0 {

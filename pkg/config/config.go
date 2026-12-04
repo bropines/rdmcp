@@ -65,6 +65,9 @@ type RDCli struct {
 // Policy is the local access layer.
 type Policy struct {
 	MaxTargetsWithoutApproval int    `yaml:"max_targets_without_approval"`
+	// Polite: commands run only when nobody touched the device for this long
+	// (polite mode, Windows and macOS). Unset: off.
+	Polite Duration `yaml:"polite"`
 	Rules                     []Rule `yaml:"rules"`
 }
 
@@ -73,6 +76,8 @@ type Rule struct {
 	Targets string   `yaml:"targets"`
 	Allow   []string `yaml:"allow"`
 	Approve bool     `yaml:"approve"` // always ask a human for non-read actions here
+	// Polite overrides policy.polite on these devices ("off" turns it off).
+	Polite Duration `yaml:"polite"`
 }
 
 // Limits bound fan-outs.
@@ -103,6 +108,10 @@ type Duration time.Duration
 
 // UnmarshalYAML implements yaml.Unmarshaler.
 func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
+	if n.Value == "off" || n.Value == "false" {
+		*d = -1 // explicitly off (polite)
+		return nil
+	}
 	v, err := time.ParseDuration(n.Value)
 	if err != nil {
 		return fmt.Errorf("line %d: %v", n.Line, err)

@@ -131,6 +131,11 @@ func build(path string, log *slog.Logger) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
+	// rdcli reaches the panel's client API (address books) with its own
+	// HTTP client: the panel's proxy choice must hold there too.
+	if err := cfg.Inventory.RDPanel.ApplyProxyEnv(); err != nil {
+		return nil, fmt.Errorf("inventory.rdpanel.proxy: %w", err)
+	}
 
 	var providers []inventory.Provider
 	var panel *rdpanel.Provider
@@ -178,7 +183,8 @@ func build(path string, log *slog.Logger) (*app, error) {
 		}
 		return "", fmt.Errorf("no saved selector @%s in the config", name)
 	}}
-	pol := &policy.Policy{MaxTargetsWithoutApproval: cfg.Policy.MaxTargetsWithoutApproval}
+	pol := &policy.Policy{MaxTargetsWithoutApproval: cfg.Policy.MaxTargetsWithoutApproval,
+		Polite: max(time.Duration(cfg.Policy.Polite), 0)}
 	if panel != nil && !panel.Admin {
 		// The panel reports what its rules let the agent do: the second layer.
 		pol.Remote = policy.PanelLayer{}
@@ -190,7 +196,7 @@ func build(path string, log *slog.Logger) (*app, error) {
 		}
 		g, _ := policy.ParseGrants(r.Allow...)
 		pol.Rules = append(pol.Rules, policy.Rule{Selector: r.Targets, Match: policy.MatcherFunc(m),
-			Grants: g, AlwaysApprove: r.Approve})
+			Grants: g, AlwaysApprove: r.Approve, Polite: time.Duration(r.Polite)})
 	}
 
 	al, err := audit.Open(cfg.AuditPath(), audit.Options{MaxBytes: cfg.Audit.MaxBytes, Keep: cfg.Audit.Keep})
