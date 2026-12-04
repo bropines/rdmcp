@@ -102,6 +102,9 @@ type Limits struct {
 	ConnectTimeout Duration `yaml:"connect_timeout"` // default 20s
 	MaxOutput      int      `yaml:"max_output"`      // bytes kept per device, default 256 KiB
 	ReplyBudget    int      `yaml:"reply_budget"`    // characters of output in one reply, default 20000
+	MaxSessions    int      `yaml:"max_sessions"`    // RustDesk sessions kept open, default 64
+	Retry          int      `yaml:"retry"`           // retries for devices not reached, default 1, -1 none
+	RetryDelay     Duration `yaml:"retry_delay"`     // default 5s
 }
 
 // Audit is the journal.

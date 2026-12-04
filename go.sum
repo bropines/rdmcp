@@ -1,5 +1,7 @@
 github.com/bropines/rdcli v0.0.0-20261203235707-b74839f95b74 h1:s6/w1pPR3xdsJoBS9H3x5frYrsUiPQa9W4GcvmLU6u4=
 github.com/bropines/rdcli v0.0.0-20261203235707-b74839f95b74/go.mod h1:s/0h9GFT8SLkPVfGu9781ZBdlUERP1ufCnmbCkkV1uk=
+github.com/bropines/rdcli v0.1.0 h1:7z1waRDl1VOWq0SjmCsJ6sU/HYwNQspd+EY+kG745zU=
+github.com/bropines/rdcli v0.1.0/go.mod h1:s/0h9GFT8SLkPVfGu9781ZBdlUERP1ufCnmbCkkV1uk=
 github.com/golang-jwt/jwt/v5 v5.3.1 h1:kYf81DTWFe7t+1VvL7eS+jKFVWaUnK9cB1qbwn63YCY=
 github.com/golang-jwt/jwt/v5 v5.3.1/go.mod h1:fxCRLWMO43lRc8nhHWY6LGqRcf+1gQWArsqaEUEa5bE=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=

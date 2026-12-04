@@ -38,7 +38,7 @@ RdMCP — MCP-сервер. Через него AI-агент (Claude Code, Clau
 |---|---|---|
 | `fleet_summary`, `fleet_devices`, `device_get`, `targets_resolve` | read | обзор парка, поиск по селекторам, снимок целей |
 | `facts_collect` | `runbook:facts` | диск, память, аптайм, пользователь, ожидание перезагрузки → селекторы `fact:` |
-| `device_screenshot` | screen | экран одного устройства |
+| `device_screenshot`, `fleet_screenshot` | screen | экран одного устройства или многих (PNG в `files/inbox`) |
 | `runbook_list`, `runbook_run` | `runbook:ИМЯ` | готовые сценарии с проверенными параметрами |
 | `fleet_exec` | exec | любая команда (PowerShell / sh) |
 | `device_list_dir`, `device_read_file`, `fleet_push`, `fleet_pull` | write | файлы |

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -94,5 +95,39 @@ func TestScreenshotEndToEnd(t *testing.T) {
 	raw, _ := os.ReadFile(auditPath)
 	if !strings.Contains(string(raw), `"level":"screen"`) || !strings.Contains(string(raw), `"output_sha256"`) {
 		t.Errorf("audit:\n%s", raw)
+	}
+}
+
+func TestFleetScreenshotEndToEnd(t *testing.T) {
+	peer := testpeer.Start(t, testpeer.Options{PeerID: "100", Password: "pw"})
+	store := config.OpenMemory(&config.Config{
+		Servers:       map[string]*config.Server{"test": {IDServer: peer.IDServer(), Key: peer.Key}},
+		DefaultServer: "test",
+	})
+	conn := connect.New(store, "", nil, connect.Options{})
+	conn.Client.Secrets = rdclient.StaticPassword("pw")
+	t.Cleanup(func() { conn.Close() })
+	inbox := t.TempDir()
+	cs, _ := dialWith(t, func(s *Server) {
+		s.Exec, s.Files = conn, Files{Inbox: inbox}
+		g, _ := policy.ParseGrants("screen")
+		s.Policy.Rules[0].Grants = g
+	}, nil)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "fleet_screenshot", Arguments: map[string]any{"device": "kassa-1"}})
+	if err != nil || res.IsError {
+		t.Fatalf("fleet_screenshot: %v %+v", err, res)
+	}
+	files, _ := filepath.Glob(filepath.Join(inbox, "*-screens", "100.png"))
+	if len(files) != 1 {
+		t.Fatalf("saved: %v", files)
+	}
+	var img *mcp.ImageContent
+	for _, c := range res.Content {
+		if i, ok := c.(*mcp.ImageContent); ok {
+			img = i
+		}
+	}
+	if img == nil || img.MIMEType != "image/jpeg" {
+		t.Fatalf("content %+v", res.Content)
 	}
 }

@@ -43,6 +43,8 @@ type Server struct {
 	Facts *facts.Store
 	// Screen takes screenshots; nil: Exec, when it can.
 	Screen Screener
+	// FleetScreen takes fleet_screenshot shots; nil: Exec, if it can.
+	FleetScreen FleetScreener
 	// Filer moves files; nil: Exec, when it can.
 	Filer Filer
 	// Files are the outbox and inbox of fleet_push and fleet_pull.
@@ -118,6 +120,10 @@ func (s *Server) MCP() *mcp.Server {
 		ReadOnlyHint: true, OpenWorldHint: ptr(true)},
 		Description: "A PNG of one device's screen, taken by the device through a view-only session (no input, no clipboard, no files). Needs the screen level; the person at the device sees a connection. RustDesk 1.5.3+; iOS cannot be viewed."},
 		s.toolScreenshot)
+	mcp.AddTool(srv, &mcp.Tool{Name: "fleet_screenshot", Annotations: &mcp.ToolAnnotations{Title: "Screenshots of many devices",
+		ReadOnlyHint: true, OpenWorldHint: ptr(true)},
+		Description: "Screenshots of a snapshot's devices (or one device), saved as PNG in files/inbox/<time>-screens/<device ID>.png; with up to 4 devices they are also shown in the reply, scaled down. Needs the screen level on every device; more devices than the approval threshold need a human's approval. Devices not reached (offline, timeout) are retried. iOS cannot be viewed."},
+		s.toolFleetScreenshot)
 	mcp.AddTool(srv, &mcp.Tool{Name: "device_list_dir", Annotations: ro("List a folder"),
 		Description: "List a folder on one device through RustDesk file transfer (works on Android too). Needs the write level (file transfer)."},
 		s.toolListDir)

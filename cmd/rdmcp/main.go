@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -152,11 +153,9 @@ func build(path string, log *slog.Logger) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	// rdcli reaches the panel's client API (address books) with its own
-	// HTTP client: the panel's proxy choice must hold there too.
-	if err := cfg.Inventory.RDPanel.ApplyProxyEnv(); err != nil {
-		return nil, fmt.Errorf("inventory.rdpanel.proxy: %w", err)
-	}
+	// rdcli reaches the panel's client API (address books) too: with the
+	// same HTTP client, so the panel's proxy choice holds there.
+	var rdHTTP *http.Client
 
 	var providers []inventory.Provider
 	var panel *rdpanel.Provider
@@ -169,6 +168,7 @@ func build(path string, log *slog.Logger) (*app, error) {
 		if err != nil {
 			return nil, fmt.Errorf("inventory.rdpanel: %w", err)
 		}
+		rdHTTP = hc
 		p, err := rdpanel.New(s.URL, tok, hc)
 		if err != nil {
 			return nil, err
@@ -251,7 +251,8 @@ func build(path string, log *slog.Logger) (*app, error) {
 		ts = panel // the agent's account signs in; the panel's rules apply
 	}
 	conn := connect.New(store, cfg.RDCli.Server, ts, connect.Options{Logger: log,
-		ConnectTimeout: cfg.Limits.ConnectTimeout.D(0), MaxConnections: cfg.Limits.MaxConnections})
+		ConnectTimeout: cfg.Limits.ConnectTimeout.D(0), MaxConnections: cfg.Limits.MaxConnections,
+		HTTP: rdHTTP, MaxSessions: cfg.Limits.MaxSessions, Retry: cfg.Limits.Retry, RetryDelay: cfg.Limits.RetryDelay.D(0)})
 	srv := &server.Server{
 		Version:     Version,
 		Inventory:   inventory.New(cfg.Inventory.TTL.D(time.Minute), providers...),

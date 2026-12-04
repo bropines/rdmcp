@@ -23,7 +23,7 @@ MCP-сервер, через который ИИ-агент управляет �
 | `pkg/jobs` | Фоновые задачи: прогресс, отмена, аварийная остановка всех |
 | `pkg/config` | `rdmcp.yaml`; секреты в файле запрещены, только `token_file`/`token_env` |
 | `pkg/connect` | Подключение через rdcli: цели из инвентаря, вход клиентским токеном панели, `Exec` на fleet.Run + Pool |
-| `pkg/server` | MCP-инструменты: `fleet_summary`, `fleet_devices`, `device_get`, `targets_resolve`, `job_*`, `fleet_exec`, `facts_collect`, `device_screenshot` |
+| `pkg/server` | MCP-инструменты: `fleet_summary`, `fleet_devices`, `device_get`, `targets_resolve`, `job_*`, `fleet_exec`, `facts_collect`, `device_screenshot`, `fleet_screenshot`, `runbook_*`, файлы, проброс портов, `watch_report` |
 | `cmd/rdmcp` | Бинарь: `rdmcp serve` (stdio), `rdmcp check` |
 
 Подключение к устройствам идёт через `github.com/bropines/rdcli/pkg` (версия закреплена
@@ -54,6 +54,8 @@ elicitation получает отказ, и в журнал пишется `appr
 устройство в сессии «только смотреть» (RustDesk 1.5.3+). Для него нужен отдельный
 уровень `screen`: `exec` его не включает, потому что экран показывает, над чем
 работает человек.
+`fleet_screenshot` снимает экраны сразу многих машин и складывает PNG в `files/inbox`; до четырёх
+снимков видны прямо в ответе.
 
 Ранбуки — именованные сценарии с проверенными параметрами: `runbook_list`, `runbook_run`.
 Встроенные: `disk-usage`, `clean-temp`, `processes-top`, `service-status`,

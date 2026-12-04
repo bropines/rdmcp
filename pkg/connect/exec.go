@@ -66,6 +66,7 @@ func (c *Connector) each(ctx context.Context, devs []inventory.Device, ts []*rdc
 	}
 	rs := fleet.Run(ctx, c.Client, ts, Online(devs), fleet.Options{
 		Parallel: o.Parallel, Canary: o.Canary, StopOnFail: o.StopOnFail, SkipOffline: true, Limiter: c.Limiter,
+		Retry: c.Retry, RetryDelay: c.RetryDelay,
 	}, func(ctx context.Context, t *rdclient.Target) fleet.Result {
 		return job(ctx, byID[t.ID], t)
 	}, func(i int, r fleet.Result) {
