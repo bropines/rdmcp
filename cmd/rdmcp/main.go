@@ -55,6 +55,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch cmd {
 	case "token":
 		return tokenCmd(rest, stdout, stderr)
+	case "init":
+		return initCmd(rest, stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "rdmcp", Version)
 		return 0
@@ -102,6 +104,7 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, `rdmcp: an MCP server for a fleet of RustDesk computers
 
 usage:
+  rdmcp init --panel URL [--rustdesk-config STRING] [--proxy none]   write a starting config (read only)
   rdmcp serve [--config FILE]   run the MCP server on stdio (for Claude Code, Claude Desktop, ...)
   rdmcp serve --http ADDR       run it over HTTP at ADDR/mcp, for clients on other machines
   rdmcp token add|remove NAME   make or revoke a token for the HTTP mode

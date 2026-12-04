@@ -81,6 +81,10 @@ HTTP-режим: `rdmcp serve --http АДРЕС` отдаёт MCP по `/mcp` (s
 
 ## Запуск
 
+Быстрый старт: `rdmcp init --panel https://панель --proxy none` пишет конфиг только для чтения и
+профиль сервера RustDesk (из установленного клиента или `--rustdesk-config`). Дальше положить
+токен агента в `panel.token`, запустить `rdmcp check` и добавить правила.
+
 Пример конфига: [docs/rdmcp.example.yaml](docs/rdmcp.example.yaml).
 Пошагово для первого запуска: [docs/03-live-run.md](docs/03-live-run.md).
 
