@@ -30,6 +30,7 @@ type Config struct {
 	Facts     Facts     `yaml:"facts"`
 	Runbooks  Runbooks  `yaml:"runbooks"`
 	Files     Files     `yaml:"files"`
+	HTTP      HTTP      `yaml:"http"`
 	// Saved are named selectors, used as @name.
 	Saved map[string]string `yaml:"saved"`
 
@@ -103,6 +104,14 @@ type Audit struct {
 // Facts is where collected facts are kept.
 type Facts struct {
 	Path string `yaml:"path"` // default <config dir>/facts.json
+}
+
+// HTTP is the HTTP mode (rdmcp serve --http ADDR): MCP over streamable HTTP for
+// clients on other machines, each with its own token.
+type HTTP struct {
+	TokensFile string `yaml:"tokens_file"` // default <config dir>/http.tokens
+	TLSCert    string `yaml:"tls_cert"`
+	TLSKey     string `yaml:"tls_key"`
 }
 
 // Files are the folders of fleet_push (outbox: the only place it uploads
@@ -315,4 +324,12 @@ func (c *Config) FilesDirs() (outbox, inbox string) {
 		inbox = c.Path(c.Files.Inbox)
 	}
 	return outbox, inbox
+}
+
+// TokensPath is the HTTP mode's tokens file.
+func (c *Config) TokensPath() string {
+	if c.HTTP.TokensFile != "" {
+		return c.Path(c.HTTP.TokensFile)
+	}
+	return filepath.Join(c.dir, "http.tokens")
 }

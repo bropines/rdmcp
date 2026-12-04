@@ -59,6 +59,14 @@ files:
   outbox: files/outbox
   inbox: files/inbox
 
+# HTTP-режим: rdmcp serve --http 127.0.0.1:8765 — MCP по адресу /mcp для клиентов на других
+# машинах. Каждому клиенту свой токен: rdmcp token add ИМЯ (хранится только хэш); имя токена
+# попадает в журнал как автор действий. Для доступа не с localhost — TLS здесь или прокси перед ним.
+# http:
+#   tokens_file: http.tokens
+#   tls_cert: cert.pem
+#   tls_key: key.pem
+
 # Ранбуки: встроенные (runbook_list) плюс *.yaml из этой папки, пример: docs/runbooks/restart-1c.yaml.
 runbooks:
   dir: runbooks       # относительно папки конфига

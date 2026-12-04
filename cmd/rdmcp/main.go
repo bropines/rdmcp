@@ -51,7 +51,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("rdmcp "+cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	cfgPath := fs.String("config", "", "config file (default $RDMCP_CONFIG or <user config dir>/rdmcp/rdmcp.yaml)")
+	httpAddr := fs.String("http", "", "serve: MCP over HTTP on this address (e.g. 127.0.0.1:8765) instead of stdio")
 	switch cmd {
+	case "token":
+		return tokenCmd(rest, stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "rdmcp", Version)
 		return 0
@@ -83,6 +86,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "check":
 		return check(ctx, app, stdout, stderr)
 	default:
+		if *httpAddr != "" {
+			return serveHTTP(ctx, app, *httpAddr, log, stderr)
+		}
 		err = app.srv.MCP().Run(ctx, &mcp.StdioTransport{})
 		if err != nil && !errors.Is(err, context.Canceled) && ctx.Err() == nil {
 			fmt.Fprintln(stderr, "rdmcp:", err)
@@ -97,6 +103,8 @@ func usage(w io.Writer) {
 
 usage:
   rdmcp serve [--config FILE]   run the MCP server on stdio (for Claude Code, Claude Desktop, ...)
+  rdmcp serve --http ADDR       run it over HTTP at ADDR/mcp, for clients on other machines
+  rdmcp token add|remove NAME   make or revoke a token for the HTTP mode
   rdmcp check [--config FILE]   check the config and the inventory, print a summary
   rdmcp version
 `)

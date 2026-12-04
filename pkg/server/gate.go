@@ -279,6 +279,13 @@ func actor(req *mcp.CallToolRequest) string {
 	if req == nil || req.Session == nil {
 		return ""
 	}
+	if req.Extra != nil && req.Extra.TokenInfo != nil && req.Extra.TokenInfo.UserID != "" {
+		name := "token:" + req.Extra.TokenInfo.UserID
+		if ip := req.Session.InitializeParams(); ip != nil && ip.ClientInfo != nil {
+			name += " (" + ip.ClientInfo.Name + ")"
+		}
+		return name
+	}
 	if ip := req.Session.InitializeParams(); ip != nil && ip.ClientInfo != nil {
 		return ip.ClientInfo.Name
 	}
