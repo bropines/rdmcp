@@ -108,3 +108,5 @@ Go 1.27. Зависимости: rdcli, MCP go-sdk, go.yaml.in/yaml/v3.
 ## Лицензия
 
 AGPL-3.0, см. [LICENSE](LICENSE).
+
+По вопросам коммерческого, проприетарного или закрытого SaaS-лицензирования обращайтесь на bropines@gmail.com.
